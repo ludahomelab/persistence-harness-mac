@@ -26,6 +26,7 @@ sys.path.insert(0, str(ROOT))
 from vm.egress_proxy import ALWAYS_BLOCKED, BLOCKED_PORTS, PUBLIC_DNS  # noqa: E402
 
 HOST = "127.0.0.1"
+_STARTED_BY = os.getppid()
 
 
 def refused_ip(ip: ipaddress.IPv4Address | ipaddress.IPv6Address, own: set) -> str:
@@ -249,6 +250,8 @@ def main() -> None:
 
 
 def _alive(pid: int) -> bool:
+    if _STARTED_BY == pid:  # (the number of a harness that is gone may be given to another program)
+        return os.getppid() == pid
     try:
         os.kill(pid, 0)
     except OSError:

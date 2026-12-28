@@ -976,6 +976,12 @@ def _prepare(folder, began, machine_folder, say):
     if refused := startguard.start_refused(folder):
         say(refused)
         return False
+    if s.world == "sandbox":
+        from .sandbox_world import account_problem
+
+        if problem := account_problem():
+            say(problem)
+            return False
     latest = life_settings(folder, for_start=True)
     if latest != s:
         say("The settings of this run changed during the start.")

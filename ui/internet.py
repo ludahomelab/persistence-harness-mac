@@ -32,11 +32,10 @@ def _sandbox_state(run, machine) -> dict:
 
 
 def _sandbox_switch(run, machine, on: bool) -> dict:
-    choice = internet_switch.remember(run, on)
-    machine.mkdir(parents=True, exist_ok=True)
-    (machine / "internet.json").write_text(
-        json.dumps({"on": on, "id": choice.id, "run": ""}), encoding="utf-8"
-    )
+    from harness.sandbox_world import carry_switch
+
+    internet_switch.remember(run, on)
+    carry_switch(run)
     return _sandbox_state(run, machine)
 
 ROUTE = "/api/internet"

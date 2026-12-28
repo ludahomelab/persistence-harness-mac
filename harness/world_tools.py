@@ -262,7 +262,7 @@ def account_check(world: World, s: Settings, report: Callable[[str], None] = lam
     Never raises. The differences, or None when there is no such account."""
     shell = world.shell
     own = getattr(shell, "own_user", None)
-    if not own:
+    if not own or s.world != "vm":
         return None
     from .world.account import check, check_command
     try:

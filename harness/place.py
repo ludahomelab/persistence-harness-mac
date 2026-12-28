@@ -19,7 +19,9 @@ import os
 import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+
+from . import sandbox_paths
 
 POINTER = "place-pointer.txt"
 NEEDED = ("machine", "ssh port", "engine", "model", "embedding")
@@ -85,7 +87,11 @@ def _pointed(folder: Path) -> Path:
     lines = _lines(folder / POINTER, POINTER)
     line = lines[0] if len(lines) == 1 else ""
     whole = line
-    if line.startswith(_LOCAL):
+    if line.startswith(_LOCAL) and sys.platform == "darwin":
+        # (the Mac's one folder for this harness, in place of the program's own folder there)
+        below = PureWindowsPath(line[len(_LOCAL) :]).parts[1:]
+        whole = str(sandbox_paths.support().joinpath(*below)) if below else ""
+    elif line.startswith(_LOCAL):
         whole = os.environ.get("LOCALAPPDATA", "") + line[len(_LOCAL) - 1 :]
     elif line.startswith(".\\"):
         whole = str(folder) + line[1:] if sys.platform == "win32" else str(folder / line[2:])

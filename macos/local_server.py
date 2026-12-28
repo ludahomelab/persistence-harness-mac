@@ -1,6 +1,6 @@
-"""A local OpenAI-compatible server for the macOS life, such as oMLX.
+"""An OpenAI-compatible server for the macOS life, such as oMLX.
 
-The harness talks to the server itself, on 127.0.0.1. The sandbox does not.
+The harness talks to the server itself. The sandbox does not.
 The key, when the server wants one, is kept sealed for this account and is never
 written in plain text.
 """
@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from harness import context_limits  # noqa: E402
 from harness.endpoint import origin, profile  # noqa: E402
+from harness.sandbox_paths import owners  # noqa: E402
 from harness.windows_secret import protect, unprotect  # noqa: E402
 
 KEY_FILE = "model.key"
@@ -26,14 +27,8 @@ DEFAULT_URL = "http://127.0.0.1:8000/v1"
 OLLAMA_URL = "http://127.0.0.1:11434/v1"
 
 
-def support() -> Path:
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Persistence Harness"
-    return Path.home() / ".local" / "share" / "persistence-harness"
-
-
 def key_path() -> Path:
-    return support() / KEY_FILE
+    return owners() / KEY_FILE
 
 
 def read_key() -> str:
@@ -54,9 +49,12 @@ def seal_key(key: str) -> None:
     if any(ord(ch) < 33 or ord(ch) > 126 for ch in key):
         raise SystemExit("The model server key must be printable ASCII with no spaces.")
     path = key_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(protect(key.encode("ascii")))
-    os.chmod(path, 0o600)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.unlink(missing_ok=True)
+    with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+        file.write(protect(key.encode("ascii")))
+    os.replace(new, path)
 
 
 def models(url: str, key: str) -> list[dict]:
@@ -121,10 +119,21 @@ def context_of(row: dict, asked: str) -> int:
 
 
 def write_life(path: Path, url: str, model: str, context: int) -> None:
-    values = {
+    _set(path, {"world": "sandbox", **profile(url, model, context, vision=False)})
+
+
+def write_engine(path: Path, engine: str, model: str) -> None:
+    """A run whose model server the harness starts itself: llama-server and a .gguf file."""
+    _set(path, {
         "world": "sandbox",
-        **profile(url, model, context, vision=False),
-    }
+        "inference": "managed",
+        "server_program": engine,
+        "model_file": model,
+        "server_args": ["-ngl", "99"],
+    })  # fmt: skip
+
+
+def _set(path: Path, values: dict) -> None:
     text = path.read_text(encoding="utf-8")
     lines = []
     seen = set()
@@ -154,8 +163,13 @@ def main(argv: list[str]) -> int:
     if argv[1:] == ["key"]:
         sys.stdout.write(read_key())
         return 0
-    if len(argv) < 2 or argv[1] != "prepare":
-        raise SystemExit("macos/local_server.py prepare <life.toml> | key")
+    if len(argv) == 5 and argv[1] == "engine":
+        write_engine(Path(argv[2]), argv[3], argv[4])
+        return 0
+    if len(argv) != 3 or argv[1] != "prepare":
+        raise SystemExit(
+            "python -m macos.local_server prepare <life.toml> | engine <life.toml> <program> <model> | key"
+        )
     life = Path(argv[2])
     url = os.environ.get("PERSISTENCE_BASE_URL") or DEFAULT_URL
     if os.environ.get("PERSISTENCE_BACKEND") == "ollama" and not os.environ.get("PERSISTENCE_BASE_URL"):

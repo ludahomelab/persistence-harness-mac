@@ -3,22 +3,26 @@
 Windows keeps its own code. These functions run only when the process is not on Windows.
 A creation time is a positive integer so the emergency stop can tell one process from a later
 one that reused its id. On Linux it is the start time in clock ticks. On macOS it is the start
-time in microseconds from the kernel, when that can be read, otherwise whole seconds.
+time in microseconds, as the kernel keeps it.
 """
 
 from __future__ import annotations
 
 import ctypes
+import errno
 import hashlib
 import hmac
 import os
 import signal
+import struct
 import subprocess
 import sys
 import time
+from contextlib import suppress
 from pathlib import Path
 
 _LIBPROC = None
+_LIBC = None
 
 
 def identity(pid: int) -> tuple[int, str] | None:
@@ -239,16 +243,30 @@ def _darwin_identity(pid: int) -> tuple[int, str] | None:
 
 
 def _darwin_start(pid: int) -> int | None:
-    try:
-        out = subprocess.run(
-            ["ps", "-o", "lstart=", "-p", str(pid)],
-            capture_output=True, text=True, timeout=5,
-        ).stdout.strip()
-        started = time.strptime(out, "%a %b %d %H:%M:%S %Y")
-        created = int(time.mktime(started))
-    except (OSError, ValueError, subprocess.SubprocessError):
+    """kinfo_proc begins with the start time (struct timeval), for every account's processes."""
+    raw = sysctl((1, 14, 1, int(pid)))  # CTL_KERN, KERN_PROC, KERN_PROC_PID
+    if len(raw) < 16:
         return None
-    return created if created > 0 else None
+    seconds, micro = struct.unpack_from("=qi", raw)
+    return seconds * 1_000_000 + micro if seconds > 0 else None
+
+
+def sysctl(name: tuple[int, ...]) -> bytes:
+    """What the macOS kernel answers for these numbers. Empty when it does not."""
+    global _LIBC
+    if _LIBC is None:
+        _LIBC = ctypes.CDLL(None, use_errno=True)
+    asked, size = (ctypes.c_int * len(name))(*name), ctypes.c_size_t(0)
+    for _ in range(5):
+        if _LIBC.sysctl(asked, len(name), None, ctypes.byref(size), None, 0) or not size.value:
+            return b""
+        size.value += size.value // 4
+        room = ctypes.create_string_buffer(size.value)
+        if not _LIBC.sysctl(asked, len(name), room, ctypes.byref(size), None, 0):
+            return room.raw[: size.value]
+        if ctypes.get_errno() != errno.ENOMEM:
+            return b""
+    return b""
 
 
 def _linux_listeners(with_host: bool = False):
@@ -286,22 +304,22 @@ def _linux_listeners(with_host: bool = False):
 
 
 def _secret_key() -> bytes:
-    folder = _support()
-    folder.mkdir(parents=True, exist_ok=True)
+    from .sandbox_paths import owners
+
+    folder = owners()
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     path = folder / "secret.key"
     if not path.is_file():
-        path.write_bytes(os.urandom(32))
-        os.chmod(path, 0o600)
+        new = folder / f"secret.{os.urandom(8).hex()}.new"
+        with open(os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+            file.write(os.urandom(32))
+        with suppress(FileExistsError):
+            os.link(new, path)  # (two that make it at once end up with the same one)
+        new.unlink()
     key = path.read_bytes()
     if len(key) != 32:
         raise OSError("the local secret key could not be read")
     return key
-
-
-def _support() -> Path:
-    if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Persistence Harness"
-    return Path.home() / ".local" / "share" / "persistence-harness"
 
 
 def _stream(key: bytes, nonce: bytes, size: int) -> bytes:

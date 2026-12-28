@@ -146,11 +146,9 @@ def build(settings: Settings, model: ModelClient, description: str, *,
         h.post.send_files = settings.sends_files
     if settings.takes_files and world is not None and guest_files.supported(world.shell):
         if settings.world == "sandbox":
-            from .sandbox_files import SandboxGuest
-            from .sandbox_paths import workspace
+            from .sandbox_files import guest_of
 
-            guest = SandboxGuest(workspace(settings.data_dir.parent), "/home/sandbox")
-            (workspace(settings.data_dir.parent) / "home" / "Downloads").mkdir(parents=True, exist_ok=True)
+            guest = guest_of(settings)
         else:
             guest = guest_files.of_life(settings, world.shell, lambda: not h._worker_allowed())
         h.carrier = Carrier(

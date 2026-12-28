@@ -211,11 +211,9 @@ def start_command(script: Path, folder: Path, generation: str | None = None):
         if not re.fullmatch(rf"{count}\+(?:-|{count})", generation):
             raise WindowError("The stop counts could not be read, so the model was not started.")
         check = f' --window-generation "{generation}"'
-    if sys.platform != "win32":
-        command = [sys.executable, "-m", "harness.supervise", "--life", str(folder)]
-        if generation is not None:
-            command += ["--began-generation", generation]
-        return command
+    if sys.platform != "win32":  # (macos/start.py reads the same counts, in the same order)
+        command = [sys.executable, "-m", "macos.start", "--life", str(folder)]
+        return command + (["--window-generation", generation] if generation is not None else [])
     return f'cmd.exe /d /s /c ""{script}" "{folder}"{check}"'
 
 
@@ -598,9 +596,11 @@ class Life:
         self.state = _State(self.db)
         self.screen: Optional[ScreenView] = None
         if self.mode.live and self.s.world == "sandbox":
+            from harness.sandbox_paths import screen_file
+
             from .sandbox_screen import SandboxScreen
 
-            self.screen = SandboxScreen(Path(self.s.world_dir) / "screens" / "latest.png")
+            self.screen = SandboxScreen(screen_file(Path(self.s.data_dir).parent))
         elif self.mode.live and self.s.world == "vm":
             run = Path(self.s.vm_qmp_address).parent
 

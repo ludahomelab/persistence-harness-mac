@@ -1,7 +1,10 @@
-"""Open the window on one life, with checkpoints, and keep the key for Tailscale access."""
+"""Open the page on one run, with checkpoints, and keep its address for start.sh and Tailscale.
+
+    python -m macos.window"""
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -10,36 +13,42 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 import checkpoint  # noqa: E402
+from harness.sandbox_paths import support  # noqa: E402
 from ui import __main__ as window  # noqa: E402
 
-SUPPORT = Path.home() / "Library" / "Application Support" / "Persistence Harness"
-LIFE = Path(__import__("os").environ.get("PERSISTENCE_LIFE", SUPPORT / "life"))
+
+def _keep(name: str, text: str) -> None:
+    """For the owner's account alone, from its first moment."""
+    path = support() / name
+    path.unlink(missing_ok=True)
+    with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        file.write(text + "\n")
 
 
 def main() -> int:
-    checkpoints = SUPPORT / "checkpoints"
-    checkpoints.mkdir(parents=True, exist_ok=True)
-    token_file = SUPPORT / "window.token"
+    life = Path(os.environ.get("PERSISTENCE_LIFE") or support() / "life")
+    port = os.environ.get("PERSISTENCE_PORT") or "8770"
+    checkpoints = support() / "checkpoints"
+    checkpoints.mkdir(mode=0o700, parents=True, exist_ok=True)
 
-    def ready_token(text: str) -> None:
-        # The window prints its address. The key is the part after t=.
-        if "t=" in text:
-            token_file.write_text(text.split("t=", 1)[1].split()[0], encoding="utf-8")
-            token_file.chmod(0o600)
-
-    # ui.main prints the address itself. Read it back from the server by wrapping print.
-    printed = getattr(window, "print", print)
-
-    def capture(*args, **kwargs):
-        printed(*args, **kwargs)
-        ready_token(" ".join(str(a) for a in args))
+    def capture(*said, **how) -> None:
+        # The page prints its address, which holds its key. It goes into a file of the owner's and
+        # not into the log.
+        for text in map(str, said):
+            address = next((word for word in text.split() if "t=" in word), "")
+            if address:
+                _keep("window.token", address.split("t=", 1)[1])
+                _keep("page.txt", address)
+                text = text.replace(address, "(the address is in page.txt)")
+            print(text, **how)
 
     window.print = capture
     return window.main(
-        ["--life", str(LIFE), "--port", "8770", "--owner-checkpoints", str(checkpoints)],
+        ["--life", str(life), "--port", port, "--owner-checkpoints", str(checkpoints)],
         checkpoint_backend=checkpoint,
     )
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
     sys.exit(main())

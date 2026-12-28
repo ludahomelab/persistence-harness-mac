@@ -9,9 +9,9 @@ import ctypes
 import errno
 import re
 import shutil
+import sys
 import threading
 import time
-import winreg
 from collections.abc import Callable
 from contextlib import nullcontext, suppress
 from dataclasses import asdict, dataclass, field
@@ -373,6 +373,10 @@ def _unpacked(name: str, plan: Plan, tools: Tools) -> bool:
 
 def _rules_there(group: str) -> bool:
     """Whether Windows still has firewall rules of this group. Only looks."""
+    if sys.platform != "win32":
+        return False
+    import winreg
+
     try:
         with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, RULES) as key:
             rows = (winreg.EnumValue(key, at)[1] for at in range(winreg.QueryInfoKey(key)[1]))

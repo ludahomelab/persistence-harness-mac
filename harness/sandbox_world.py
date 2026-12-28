@@ -1,56 +1,503 @@
 """The model's computer on macOS: a confined workspace, a browser, and the limited internet.
 
-No virtual machine. Commands run under sandbox-exec when that program is there, and as the
-dedicated sandbox user when setup created one and a limited sudo rule allows that one switch.
-The model server is not reachable from these commands. The only network path is the egress
-proxy on 127.0.0.1.
+No virtual machine. Every command of the model runs as the dedicated sandbox user, inside
+sandbox-exec, and there is no other way to run one: where that user or the rule that switches to it
+is missing, nothing runs. The only network path is the egress proxy on 127.0.0.1.
+
+There is one sandbox user and one proxy port on a Mac, so one run at a time may use them, as one run
+at a time may use a virtual machine (`Box`). A command is ended by the program that started it on the
+sandbox user's side (`_KEEPER`), because the harness has no right to end that user's programs itself:
+at its time limit, when it is called off, and also when the harness is gone, however it went.
 """
 
 from __future__ import annotations
 
-import hashlib
+import atexit
+import fcntl
+import grp
 import json
-import re
+import math
 import os
+import pwd
+import re
+import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import time
+from contextlib import suppress
 from pathlib import Path
 
-from .sandbox_paths import PROXY_PORT, USER, profile_file, root, screen_file, workspace
+from .sandbox_files import SandboxFiles, folder, plain_file
+from .sandbox_paths import (
+    PROXY_PORT,
+    USER,
+    guest_home,
+    internet_file,
+    owners,
+    proxy_record,
+    root,
+    screen_file,
+    small_programs,
+    workspace,
+)
 from .world.desktop import DesktopError, DesktopUnavailable
-from .world.files import FolderFiles
-from .world.shell import MAX_BYTES, ShellResult
+from .world.shell import (
+    COMMAND_LINE_MAX,
+    KILL_AFTER,
+    MAX_BYTES,
+    RELAY,
+    RELAY_CAP,
+    RELAY_MAX_ENTRIES,
+    RELAY_WAIT,
+    WAIT_SLICE,
+    Cancelled,
+    CommandTooLong,
+    CommandUnconfirmed,
+    MachineUnreachable,
+    ShellResult,
+    _before_launch,
+    _Capture,
+    _WatchFrame,
+    line_units,
+    relay_name,
+)
 from .world.web import CurlFetcher
 from .world.websearch import WebSearch
 from .world_tools import World
+
+SUDO = "/usr/bin/sudo"
+SANDBOX_EXEC = "/usr/bin/sandbox-exec"
+PERL = "/usr/bin/perl"
+NOT_SET_UP = (
+    "The AI's own account on this Mac is not set up, so nothing of it can run. "
+    "Run macos/setup-sandbox.sh once in Terminal, then start again."
+)
+IN_USE = "Another run of this Mac is using the AI's account now ({}). Stop that run first."
+PORT_TAKEN = (
+    "Another program on this Mac uses port {}, which the AI's internet needs, so its commands are "
+    "not run."
+)
+MOST_PICTURE = 20_000_000
 
 BROWSER_CANDIDATES = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    "chromium",
-    "google-chrome",
-    "chromium-browser",
 )
+
+# Runs one command for the harness, as the sandbox user. Arguments: TOKEN SECONDS LOGIN COMMAND, and
+# for the relay ENDS PATH CAP MAX WAIT PROGRAM (world/shell.py RELAY). It says TOKEN first, on the
+# output. The command gets a process group of its own. When the time is up the group is asked to end,
+# then ended. When the harness closes the input, which it also does by dying, the group is ended at
+# once. What became of the command is said on the error output, which the command never holds.
+_KEEPER = r"""use strict;$SIG{PIPE}="IGNORE";$SIG{HUP}="IGNORE";$SIG{CHLD}=sub{};
+my($t,$sec,$login,$cmd,@relay)=@ARGV;binmode STDOUT;
+sub put{my($h,$d)=@_;while(length $d){my $w=syswrite($h,$d);if(!defined $w){next if $!{EINTR};return}substr($d,0,$w,"")}}
+put(\*STDOUT,"$t\n");
+my($r,$w,$x);
+if(@relay){pipe($r,$w) or exit 126;$x=join "-",map{int(rand(4294967295))}1..4;
+my $k=fork;exit 126 unless defined $k;
+if(!$k){setpgrp(0,0);open(STDIN,"<&",$r);open(STDERR,">","/dev/null");close $w;my $p=pop @relay;exec PERL,"-e",$p,@relay;exit 126}
+close $r;put($w,"$x\n")}
+my $p=fork;exit 126 unless defined $p;
+if(!$p){setpgrp(0,0);$SIG{$_}="DEFAULT" for qw(PIPE HUP CHLD);
+open(STDIN,"<","/dev/null");if($w){open(STDOUT,">&",$w)}open(STDERR,">&",\*STDOUT);
+exec "/bin/bash",($login?("-l"):("--noprofile","--norc")),"-c",$cmd;exit 126}
+if($w){open(STDOUT,">","/dev/null")}
+my($end,$asked,$gone,$st)=(time+$sec,0,0,undef);
+while(1){my $d=waitpid($p,1);if($d==$p){$st=$?;last}last if $d<0;
+if(!$asked&&time>=$end){kill "TERM",-$p;$asked=time}elsif($asked&&time-$asked>=5){kill "KILL",-$p}
+if($gone){select(undef,undef,undef,0.05);next}
+my $in="";vec($in,0,1)=1;my $n=select(my $o=$in,undef,undef,0.05);
+if($n>0){my $g=sysread(STDIN,my $b,64);if(defined $g&&$g==0){kill "KILL",-$p;$gone=1}}}
+kill "KILL",-$p if $asked||$gone;
+my $c=!defined $st?126:$asked?124:($st&127)?128+($st&127):$st>>8;
+if($w){put($w,"$x $c\n");close $w}
+put(\*STDERR,"$t ".($gone?"g":$asked?"t":"c")." $c\n");
+exit $c;
+""".replace("PERL", f'"{PERL}"')
+_SAID = re.compile(r"([ctg]) ([0-9]{1,3})\n")
+
+
+_HELPERS = tuple(
+    f"/usr/{path}"
+    for path in ("sbin/distnoted", "sbin/cfprefsd", "libexec/trustd", "libexec/secd", "libexec/lsd",
+                 "libexec/containermanagerd", "libexec/pkd")
+)  # fmt: skip
 
 
 def sandbox_world(settings) -> World:
+    """Nothing is started here. The first command opens the box."""
     life = Path(settings.data_dir).parent
-    home = workspace(life)
-    home.mkdir(parents=True, exist_ok=True)
-    (home / "home").mkdir(exist_ok=True)
-    (Path(settings.world_dir) / "memory").mkdir(parents=True, exist_ok=True)
-    (Path(settings.world_dir) / "screens").mkdir(parents=True, exist_ok=True)
-    _write_profile(life, settings)
-    _ensure_proxy(life)
-    shell = SandboxShell(life, home, Path(settings.world_dir))
+    shell = SandboxShell(Box.of(life, Path(settings.world_dir)))
     fetcher = CurlFetcher(shell, proxy=f"http://127.0.0.1:{PROXY_PORT}")
     search = WebSearch.of(fetcher, tuple(getattr(settings, "search_sites", ())))
-    files = FolderFiles(settings.world_dir)
-    desktop = SandboxDesktop(life, shell)
-    return World(shell, fetcher, search, desktop, files)
+    return World(shell, fetcher, search, SandboxDesktop(life, shell), SandboxFiles(settings.world_dir))
+
+
+def account_problem() -> str:
+    """Why the model's commands could not run on this Mac. Empty when they can."""
+    if os.geteuid() == 0:
+        return "The harness runs as root here. Start it as an ordinary user."
+    try:
+        who = pwd.getpwnam(USER)
+    except KeyError:
+        return NOT_SET_UP
+    if who.pw_uid in (0, os.getuid()) or not os.path.isfile(SANDBOX_EXEC):
+        return NOT_SET_UP
+    with suppress(KeyError):
+        if USER in grp.getgrnam("admin").gr_mem or who.pw_gid == grp.getgrnam("admin").gr_gid:
+            return "The AI's account on this Mac has administrator rights, so nothing of it is run."
+    return "" if _as_user(["/usr/bin/true"]) == 0 else NOT_SET_UP
+
+
+def _as_user(argv: list[str], timeout: float = 10.0) -> int | None:
+    """One of the few programs the rule in /etc/sudoers.d allows. None: it could not be told."""
+    try:
+        return subprocess.run(
+            [SUDO, "-n", "-u", USER, "--", *argv], cwd="/", stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout, check=False,
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def programs() -> list[int]:
+    """The processes of the sandbox user that run now. OSError when they cannot be listed."""
+    try:
+        uid = pwd.getpwnam(USER).pw_uid
+    except KeyError:
+        return []
+    done = subprocess.run(
+        ["/bin/ps", "-axo", "pid=,uid=,ruid=,stat=,ppid="], capture_output=True, text=True, timeout=10
+    )
+    if done.returncode:
+        raise OSError("the processes could not be listed")
+    rows = (line.split() for line in done.stdout.splitlines())
+    found = [r for r in rows if len(r) >= 5 and str(uid) in r[1:3] and r[3][0] != "Z"]
+    return [int(r[0]) for r in found if r[4] != "1" or not _helper(int(r[0]))]
+
+
+def _helper(pid: int) -> bool:
+    """macOS starts these itself for every account whose programs ask for them, also after a stop."""
+    from .unix_runtime import identity
+
+    who = identity(pid)
+    return who is not None and who[1] in _HELPERS
+
+
+def end_programs(wait: float = 5.0) -> tuple[bool, str]:
+    """End everything the sandbox user runs. (whether that is known, what became of it)"""
+    try:
+        before, end = programs(), time.monotonic() + wait
+        if not before:
+            return True, "nothing of the AI's was running"
+        while left := programs():
+            if time.monotonic() >= end:
+                return False, f"NOT KNOWN: {len(left)} of the AI's programs could not be ended"
+            _as_user(["/bin/kill", "-9", "-1"])
+            time.sleep(0.05)
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return False, f"NOT KNOWN: the AI's programs could not be ended ({error})"
+    return True, f"{len(before)} of the AI's programs ended"
+
+
+def stop_sandbox() -> tuple[bool, str]:
+    """End every proxy and everything the model runs, whichever run they belong to. Used by the
+    emergency stop, which ends all runs. The proxies go first, so that nothing more leaves."""
+    cut, ways = _end_proxies()
+    good, said = end_programs()
+    return good and cut, f"{ways}; {said}"
+
+
+def _proxies() -> list[tuple[int, int]]:
+    """The proxies of the owner's runs, by their command lines: (process, when it began). OSError
+    when the running programs cannot be listed."""
+    from .power import PYTHON_PROGRAMS, _process_rows, command_arguments, identity
+
+    rows = _process_rows(PYTHON_PROGRAMS)
+    if rows is None:
+        raise OSError("the running programs could not be listed")
+    program = os.path.join("macos", "egress_proxy.py")
+    return [
+        (row["ProcessId"], who[0])
+        for row in rows
+        if any(w.endswith(program) for w in command_arguments(row.get("CommandLine") or "")[:3])
+        and (who := identity(row["ProcessId"]))
+    ]
+
+
+def _end_proxies() -> tuple[bool, str]:
+    from .power import PYTHON_PROGRAMS, end_process
+
+    try:
+        found = _proxies()
+    except OSError as error:
+        return False, f"NOT KNOWN: {error}"
+    left = [end_process(pid, began, PYTHON_PROGRAMS) for pid, began in found]
+    if bad := [said for said in left if said not in ("ended", "gone", "not ours")]:
+        return False, f"NOT KNOWN: its internet connection {bad[0]}"
+    return True, "its internet connection is closed" if found else "no internet connection was open"
+
+
+def check_programs() -> tuple[bool, str]:
+    """For the checks after a stop, in the words of harness/power.py: nothing of the model's runs."""
+    try:
+        left = programs()
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        return False, f"NOT KNOWN TO BE FROZEN: the AI's programs could not be listed ({error})"
+    if left:
+        return False, f"NOT FROZEN: {len(left)} programs of the AI's account run"
+    return True, "stopped: no program of the AI's account on this Mac runs"
+
+
+def check_way_out() -> tuple[bool, str]:
+    """Whether the proxy, the only way out, has ended."""
+    try:
+        left = _proxies()
+    except OSError as error:
+        return False, f"NOT KNOWN TO BE CUT: {error}"
+    if left:
+        return False, f"NOT CUT: the proxy of the AI's internet runs (process {left[0][0]})"
+    return True, "cut: no proxy of the AI's internet runs"
+
+
+def carry_switch(life: Path) -> bool:
+    """The run's own choice of the switch "Internet", written where the proxy reads it. A choice
+    that cannot be read counts as off."""
+    from . import internet_switch
+
+    try:
+        choice = internet_switch.wanted(life)
+        said = {"on": choice.on, "id": choice.id, "run": ""}
+    except ValueError:
+        said = {"on": False, "id": "0" * 32, "run": ""}
+    path = internet_file(life)
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    new = path.with_suffix(".new")
+    new.write_text(json.dumps(said), encoding="utf-8")
+    os.replace(new, path)
+    return said["on"]
+
+
+class Box:
+    """The sandbox user, for one run: who may use it now, its folders and its way out."""
+
+    _all: dict[Path, Box] = {}
+    _guard = threading.RLock()
+
+    def __init__(self, life: Path, world_dir: Path):
+        self.life, self.world_dir = Path(life), Path(world_dir)
+        self.lock = None
+        self.proxy: subprocess.Popen | None = None
+        self.profile = ""
+
+    @classmethod
+    def of(cls, life: Path, world_dir: Path) -> Box:
+        with cls._guard:
+            return cls._all.setdefault(Path(life), cls(life, world_dir))
+
+    def open(self) -> None:
+        """MachineUnreachable, with the reason, when the model's commands cannot run now."""
+        with self._guard:
+            if self.lock is None:
+                if problem := account_problem():
+                    raise MachineUnreachable(problem)
+                self._take()
+                try:
+                    end_programs()
+                    prepare_folders(self.life, self.world_dir)
+                    self.profile = profile_text(self.life, self.world_dir)
+                except (OSError, subprocess.SubprocessError) as error:
+                    self.close()
+                    raise MachineUnreachable(
+                        f"the folders of the AI's account could not be made ready ({error})"
+                    ) from None
+                atexit.register(self.close)
+            if self.proxy is None or self.proxy.poll() is not None:
+                self._start_proxy()
+
+    def _take(self) -> None:
+        path = owners() / "sandbox.lock"
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        lock = open(path, "a+", encoding="utf-8")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            lock.seek(0)
+            holder = lock.read(1000).strip()
+            lock.close()
+            raise MachineUnreachable(IN_USE.format(holder or "not known which")) from None
+        lock.truncate(0)
+        lock.write(self.life.name + "\n")
+        lock.flush()
+        self.lock = lock
+
+    def _start_proxy(self) -> None:
+        from .power import identity
+
+        switch, record = internet_file(self.life), proxy_record(self.life)
+        carry_switch(self.life)
+        for path in (record.parent, root(self.life) / "logs" / "egress"):
+            path.mkdir(mode=0o700, parents=True, exist_ok=True)
+        record.unlink(missing_ok=True)
+        program = Path(__file__).resolve().parents[1] / "macos" / "egress_proxy.py"
+        with open(root(self.life) / "logs" / "egress" / "proxy.log", "ab") as log:
+            proxy = subprocess.Popen(
+                [sys.executable, str(program), "--port", str(PROXY_PORT), "--switch", str(switch),
+                 "--parent", str(os.getpid()), "--record", str(record)],
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
+            )  # fmt: skip
+        end = time.monotonic() + 15
+        while not record.is_file():
+            if proxy.poll() is not None or time.monotonic() >= end:
+                proxy.kill()
+                proxy.wait()
+                raise MachineUnreachable(PORT_TAKEN.format(PROXY_PORT))
+            time.sleep(0.02)
+        who = identity(proxy.pid)
+        said = {"pid": proxy.pid, "port": PROXY_PORT, "created": who and who[0]}
+        new = record.with_suffix(".new")
+        new.write_text(json.dumps(said), encoding="utf-8")
+        os.replace(new, record)
+        self.proxy = proxy
+
+    def close(self) -> None:
+        """What the model still runs ends with its run, as it does when a virtual machine is shut
+        down. Only the process that took the account does this."""
+        with self._guard:
+            if self.lock is None:
+                return
+            if self.proxy is not None:
+                self.proxy.kill()
+                self.proxy.wait()
+                self.proxy = None
+                proxy_record(self.life).unlink(missing_ok=True)
+            end_programs()
+            self.lock.close()
+            self.lock = None
+
+
+_ALL_RIGHTS = (
+    "list,search,read,write,execute,append,delete,delete_child,add_file,add_subdirectory,"
+    "readattr,writeattr,readextattr,writeextattr,readsecurity,file_inherit,directory_inherit"
+)
+_WAY = "search,readattr"
+_LOOK = "list,search,read,execute,readattr,readextattr,readsecurity"
+
+# macOS's own nohup needs a session on the screen, which the AI's account has not, and there is no
+# setsid. Without these two, "nohup server &" would say nothing and start nothing.
+_SMALL = {
+    "nohup": '#!/bin/bash\n[ $# -gt 0 ] || { echo "usage: nohup command [argument ...]" >&2; exit 127; }\n'
+    "trap '' HUP\n" 'exec "$@"\n',
+    "setsid": "#!/usr/bin/perl\nuse POSIX;while(@ARGV&&$ARGV[0]=~/^-/){shift}\n"
+    'if(getpgrp()==$$){my $k=fork;exit 1 unless defined $k;exit 0 if $k}\nPOSIX::setsid();exec @ARGV;exit 127;\n',
+}
+
+
+def prepare_folders(life: Path, world_dir: Path) -> None:
+    """The model's folders, open to its account and to the owner's, and nothing else of the run open
+    to it. What either of the two makes there later gets the same rights from its folder. The model
+    can delete everything in its folders, and not the folders themselves."""
+    life, own = Path(life), pwd.getpwuid(os.getuid()).pw_name
+    mine = [workspace(life), Path(world_dir)]
+    for path in (guest_home(life), workspace(life) / "tmp", world_dir / "memory"):
+        path.mkdir(parents=True, exist_ok=True)
+    waiting = root(life) / "staging" / "incoming"
+    for path in (waiting.parent, waiting, screen_file(life).parent):
+        path.mkdir(mode=0o700, exist_ok=True)
+    for path in (life, root(life)):
+        path.chmod(0o700)
+        _allow(path, f"user:{USER} allow {_WAY}")
+    for path in (life / "data", root(life) / "staging", screen_file(life).parent):
+        if path.is_dir():
+            path.chmod(0o700)
+    small = small_programs(life)
+    small.mkdir(mode=0o700, exist_ok=True)
+    _allow(small, f"user:{USER} allow {_LOOK}")
+    for name, text in _SMALL.items():
+        if not (small / name).is_file() or (small / name).read_text() != text:
+            (small / name).write_text(text)
+        (small / name).chmod(0o755)
+    above = life.parent
+    while above != above.parent and above.stat().st_uid == os.getuid():
+        if not above.stat().st_mode & 0o001:
+            _allow(above, f"user:{USER} allow {_WAY}")
+        above = above.parent
+    for path in (*mine, waiting):
+        path.chmod(0o700)
+        for who in (USER, own):
+            _allow(path, f"user:{who} allow {_ALL_RIGHTS.replace('delete,', '', 1)}")
+            _allow(path, f"user:{who} allow delete,file_inherit,directory_inherit,only_inherit")
+            subprocess.run(
+                ["/usr/bin/find", "-x", str(path), "-mindepth", "1", "-user", str(os.getuid()), "!", "-type", "l",
+                 "-exec", "/bin/chmod", "-h", "+a", f"user:{who} allow {_ALL_RIGHTS}", "{}", "+"],
+                stdin=subprocess.DEVNULL, capture_output=True, timeout=600, check=False,
+            )  # fmt: skip
+
+
+def _allow(path: Path, rule: str) -> None:
+    subprocess.run(
+        ["/bin/chmod", "-h", "+a", rule, str(path)], check=True, capture_output=True, timeout=30
+    )
+
+
+def _text(path: object) -> str:
+    """A path as the profile's language writes it."""
+    return '"' + str(path).replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+_READS = (
+    "/usr", "/bin", "/sbin", "/System", "/opt/homebrew",
+    "/Library/Developer/CommandLineTools", "/Library/Frameworks/Python.framework",
+    "/Library/Ruby/Gems/2.6.0/specifications", "/Library/Ruby/Gems/2.6.0/gems",
+    "/private/var/db/timezone", "/private/etc/ssl", "/private/etc/paths.d",
+)  # fmt: skip
+_READS_ONE = (
+    "/", "/dev/null", "/dev/zero", "/dev/urandom", "/dev/random", "/dev/tty", "/dev/fd",
+    "/private/etc/profile", "/private/etc/bashrc", "/private/etc/paths", "/private/etc/shells",
+    "/private/etc/services", "/private/etc/protocols", "/private/etc/hosts",
+    "/private/etc/localtime", "/private/etc/passwd", "/private/etc/group",
+    "/private/var/select/sh", "/private/var/select/developer_dir",
+)  # fmt: skip
+
+
+def profile_text(life: Path, world_dir: Path) -> str:
+    """What sandbox-exec allows the model's programs. It is handed over with each command, so there
+    is no file of it that could be changed. The last rule that fits is the one that counts."""
+    mine = " ".join(f"(subpath {_text(os.path.realpath(p))})" for p in (workspace(life), world_dir))
+    reads = " ".join(f"(subpath {_text(p)})" for p in _READS)
+    ones = " ".join(f"(literal {_text(p)})" for p in _READS_ONE)
+    above = {os.path.realpath(p) for p in (workspace(life), world_dir)}
+    way = sorted({str(q) for p in above for q in Path(p).parents})
+    return f"""(version 1)
+(deny default)
+(allow process-exec process-fork)
+(allow process-info*)
+(allow signal)
+(allow sysctl-read)
+(allow pseudo-tty)
+(allow ipc-posix-sem ipc-posix-shm)
+(allow file-map-executable)
+(allow mach-lookup
+    (global-name "com.apple.system.opendirectoryd.libinfo")
+    (global-name "com.apple.TrustEvaluationAgent"))
+(allow file-read-metadata)
+(allow file-read* {reads} {ones})
+(allow file-read* {" ".join(f"(literal {_text(p)})" for p in way)})
+(allow file-read* (subpath {_text(os.path.realpath(small_programs(life)))}))
+(allow file-read* file-write* {mine})
+(allow file-read* file-write* file-ioctl
+    (regex #"^/dev/ttys[0-9]+$") (literal "/dev/ptmx") (literal "/dev/tty"))
+(allow file-write* (literal "/dev/null") (literal "/dev/zero"))
+(allow file-ioctl (literal "/dev/null"))
+(deny network*)
+(allow network* (local unix-socket {mine}))
+(allow network-outbound (remote unix-socket {mine}))
+(allow network-outbound (remote ip "localhost:{PROXY_PORT}"))
+"""
 
 
 class SandboxShell:
@@ -58,63 +505,130 @@ class SandboxShell:
 
     own_user = USER
     takes_own = False
+    takes_relay = True
     local_proxy = True
+    max_bytes = MAX_BYTES
+    tool_cancel: threading.Event | None = None
 
-    def __init__(self, life: Path, home: Path, world_dir: Path):
-        self.life = Path(life)
-        self.home = Path(home)
-        self.world_dir = Path(world_dir)
+    def __init__(self, box: Box):
+        self.box = box
+        life, world = box.life, box.world_dir
+        self.names = (
+            ("/memory", str(world / "memory")),
+            ("/home/sandbox", str(guest_home(life))),
+            ("/tmp", str(workspace(life) / "tmp")),
+        )
 
-    def run(self, command: str, timeout: float, login: bool = True, **_ignored) -> ShellResult:
+    def line_length(self, command: str, timeout: float = 0, login: bool = True, **_more) -> int:
+        """What of a command counts against its most, which is the same as on Windows."""
+        return line_units(["/bin/bash", "-c", command])
+
+    def run(self, command: str, timeout: float, login: bool = True,
+            cancel: threading.Event | None = None, relay: bool = False,
+            own: bool = False) -> ShellResult:  # fmt: skip
+        """As world/shell.py SshShell.run."""
         if command.strip() == "df -P -B1 / | tail -n 1":
             return self._disk()
-        argv = self._argv(self._guest_paths(command))
-        try:
-            done = subprocess.run(
-                argv, cwd=self.home, capture_output=True, timeout=max(1, timeout),
-                env=_clean_env(self.home),
-            )
-        except subprocess.TimeoutExpired as ended:
-            output = (ended.stdout or b"") + (ended.stderr or b"")
-            return ShellResult(output.decode("utf-8", "replace")[:MAX_BYTES], None, True)
-        except OSError as error:
-            return ShellResult(f"the sandbox could not run the command ({error})", 127, False)
-        output = (done.stdout + done.stderr)[:MAX_BYTES]
-        return ShellResult(output.decode("utf-8", "replace"), done.returncode, False)
+        if (length := self.line_length(command)) > COMMAND_LINE_MAX:
+            raise CommandTooLong(length)
+        watch = login and cancel is not None
+        cancel = self.tool_cancel or cancel
+        _before_launch(cancel)
+        self.box.open()
+        token, ends = secrets.token_hex(8), secrets.token_hex(8) if relay and login else None
+        shown = f"/tmp/shell-output/{relay_name()}" if ends else None
+        kept = [ends, self.guest_paths(shown), str(RELAY_CAP), str(RELAY_MAX_ENTRIES),
+                str(RELAY_WAIT), RELAY] if ends else []  # fmt: skip
+        argv = [
+            SUDO, "-n", "-u", USER, "--", SANDBOX_EXEC, "-p", self.box.profile,
+            "/usr/bin/env", "-i", *(f"{k}={v}" for k, v in clean_env(self.box.life).items()),
+            PERL, "-e", _KEEPER, token, str(max(1, math.ceil(timeout))), "1" if login else "",
+            f'PATH="{small_programs(self.box.life)}:$PATH"; {self.guest_paths(command)}', *kept,
+        ]  # fmt: skip
+        trailer = ends.encode() if ends else None
+        greeting = f"{token}\n".encode()
+        capture = _Capture(self.max_bytes, _WatchFrame(greeting, trailer) if watch else trailer)
+        result, said = self._talk(argv, timeout + KILL_AFTER + 20, capture, cancel)
+        before, reached, output = result.output.partition(f"{token}\n")
+        if not reached:
+            raise MachineUnreachable((said or before).strip()[-300:] or "it said nothing")
+        result.output = output
+        end = _SAID.search(said.rpartition(f"{token} ")[2]) if f"{token} " in said else None
+        if end is None:
+            if login:
+                raise CommandUnconfirmed("the command's exit is unknown")
+            result.exit_code = None
+            return result
+        if end.group(1) == "t":
+            result.exit_code, result.timed_out = None, True
+        if result.relayed == "f":
+            result.relay_path = shown
+        return result
 
-    def _argv(self, command: str) -> list[str]:
-        limited = (
-            "ulimit -t 300 2>/dev/null; ulimit -n 256 2>/dev/null; "
-            "ulimit -f 1048576 2>/dev/null; " + command
-        )
-        inner = ["/bin/bash", "--noprofile", "--norc", "-c", limited]
-        wrapped = inner
-        if shutil.which("sandbox-exec") and profile_file(self.life).is_file():
-            # sudo adds SUDO_USER, SUDO_HOME, SUDO_UID, SUDO_GID and SUDO_COMMAND, which name
-            # the owner. Inside the sandbox, start the command again with only the clean
-            # environment. The sudo rule allows only sandbox-exec, so env goes after it.
-            clean = [f"{key}={value}" for key, value in _clean_env(self.home).items()]
-            wrapped = ["sandbox-exec", "-f", str(profile_file(self.life)), "/usr/bin/env", "-i", *clean, *inner]
-        if _can_switch_user():
-            wrapped = ["sudo", "-n", "-u", USER, "--", *wrapped]
-        return wrapped
+    def _talk(self, argv, most: float, capture: _Capture, cancel) -> tuple[ShellResult, str]:
+        """The keeper's input stays open as long as the command may run (`_KEEPER`)."""
+        try:
+            proc = subprocess.Popen(
+                argv, cwd=guest_home(self.box.life), stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
+            )  # fmt: skip
+        except OSError as error:
+            raise MachineUnreachable(f"the command could not be started ({error})") from None
+        said = bytearray()
+
+        def listen() -> None:
+            while block := proc.stderr.read1(4096):
+                if len(said) < 65536:
+                    said.extend(block)
+
+        threads = [
+            threading.Thread(target=capture.drain, args=(proc.stdout,), daemon=True),
+            threading.Thread(target=listen, daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        code, end = None, time.monotonic() + most
+        try:
+            while time.monotonic() < end:
+                if cancel is not None and cancel.is_set():
+                    raise Cancelled()
+                threads[0].join(WAIT_SLICE)
+                if not threads[0].is_alive():
+                    with suppress(subprocess.TimeoutExpired):
+                        code = proc.wait(WAIT_SLICE)
+                        break
+        except BaseException as error:
+            self._let_go(proc)
+            with suppress(Exception):
+                capture.partial(error)
+            raise
+        held_open = threads[0].is_alive()
+        self._let_go(proc)
+        code = proc.poll() if code is None else code
+        threads[1].join(1)
+        return capture.result(code, held_open and code is not None), said.decode("utf-8", "replace")
+
+    @staticmethod
+    def _let_go(proc: subprocess.Popen) -> None:
+        with suppress(OSError):
+            proc.stdin.close()
+        with suppress(subprocess.TimeoutExpired):
+            proc.wait(KILL_AFTER)
 
     def _disk(self) -> ShellResult:
-        usage = shutil.disk_usage(self.home)
-        used, free = usage.used, usage.free
-        line = f"/dev/sandbox {used + free} {used} {free} 1% /\n"
+        usage = shutil.disk_usage(self.box.life)
+        total = usage.used + usage.free
+        line = f"/dev/sandbox {total} {usage.used} {usage.free} {usage.used * 100 // total}% /\n"
         return ShellResult(line, 0, False)
 
     def end_runs(self, tokens, seconds, cancel=None, give_up=None):
-        """Commands here run in this process and end with it. Nothing is left on another machine."""
+        """A command that was cut off here has ended already: its keeper ends it (`_KEEPER`)."""
         return {token: "gone" for token in tokens}
 
-    def _guest_paths(self, command: str) -> str:
-        """The model is told /memory and /home/sandbox. Those names are folders of this life."""
-        memory = str(self.world_dir / "memory")
-        guest_home = str(self.home / "home")
-        command = re.sub(r"/memory(?=/|\"|'|\s|$)", memory, command)
-        command = re.sub(r"/home/sandbox(?=/|\"|'|\s|$)", guest_home, command)
+    def guest_paths(self, command: str) -> str:
+        """The model is told /memory, /home/sandbox and /tmp. Those names are folders of this run."""
+        for name, real in self.names:
+            command = re.sub(rf"{_STARTS}{name}(?![\w.-])", lambda _, to=real: to, command)
         return command
 
 
@@ -127,197 +641,73 @@ class SandboxDesktop:
         self.url = "about:blank"
 
     def screenshot(self) -> bytes:
-        browser = _browser()
+        browser = next((b for b in BROWSER_CANDIDATES if os.path.isfile(b)), "")
         if not browser:
-            raise DesktopUnavailable("no browser is installed for the sandbox to drive")
-        target = Path(self.shell.world_dir) / "screens" / "latest.png"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        profile = root(self.life) / "browser"
-        profile.mkdir(parents=True, exist_ok=True)
+            raise DesktopError("no browser is installed on this machine")
+        name = f"screen-{secrets.token_hex(6)}.png"
         command = (
-            f"{_quote(browser)} --headless=new --disable-gpu --no-first-run "
-            f"--user-data-dir={_quote(str(profile))} --window-size=1280,800 "
+            f"{_quote(browser)} --headless=new --disable-gpu --no-first-run --no-sandbox "
+            f"--user-data-dir=/home/sandbox/.browser --window-size=1280,800 "
             f"--proxy-server=http://127.0.0.1:{PROXY_PORT} "
-            f"--screenshot={_quote(str(target))} {_quote(self.url)}"
+            f"--screenshot=/tmp/{name} {_quote(self.url)}"
         )
         result = self.shell.run(command, 40, login=False)
-        if not target.is_file():
-            raise DesktopUnavailable(result.output.strip() or "the browser made no picture")
-        data = target.read_bytes()
-        if data[:8] != b"\x89PNG\r\n\x1a\n":
+        try:
+            with plain_file(workspace(self.life), ("tmp", name)) as file:
+                data = file.read(MOST_PICTURE + 1)
+            with suppress(OSError), folder(workspace(self.life), ("tmp",)) as here:
+                os.unlink(name, dir_fd=here)
+        except OSError:
+            raise DesktopUnavailable(result.output.strip() or "the browser made no picture") from None
+        if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) > MOST_PICTURE:
             raise DesktopUnavailable("the browser picture was not a PNG")
+        shown = screen_file(self.life)
+        new = shown.with_suffix(".new")
+        new.write_bytes(data)
+        os.replace(new, shown)
         return data
 
     def size(self) -> tuple[int, int]:
         return 1280, 800
 
-    def move(self, x: int, y: int) -> None:
-        self._note(f"move {x} {y}")
-
-    def click(self, x: int, y: int, button: str = "left", double: bool = False) -> None:
-        self._note(f"click {button} {x} {y}{' twice' if double else ''}")
-
     def type_text(self, text: str) -> None:
-        if text.startswith("http://") or text.startswith("https://"):
-            self.url = text.split()[0]
-        self._note("type")
+        if not text.startswith(("http://", "https://")):
+            raise DesktopError(_ONLY_PAGES)
+        self.url = text.split()[0]
 
-    def key(self, combo: str) -> None:
-        if combo.lower() in ("return", "enter") and self.url == "about:blank":
-            pass
-        self._note(f"key {combo}")
+    def _none(self, *_, **__) -> None:
+        raise DesktopError(_ONLY_PAGES)
 
-    def scroll(self, x: int, y: int, amount: int) -> None:
-        self._note(f"scroll {amount}")
-
-    def _note(self, what: str) -> None:
-        path = root(self.life) / "desktop.log"
-        with path.open("a", encoding="utf-8") as log:
-            log.write(f"{time.time():.0f} {what}\n")
+    move = click = key = scroll = _none
 
 
-def stop_sandbox(life: Path) -> str:
-    """End the proxy and any browser of this life. Used by the emergency stop."""
-    record = root(life) / "run" / "proxy.pid"
-    ended = []
-    try:
-        pid = json.loads(record.read_text(encoding="utf-8")).get("pid")
-    except (OSError, ValueError):
-        pid = None
-    if isinstance(pid, int):
-        try:
-            os.kill(pid, 15)
-            ended.append(str(pid))
-        except OSError:
-            pass
-    return "sandbox processes ended" if ended else "no sandbox proxy was running"
+_ONLY_PAGES = (
+    "this machine has no desktop, only a browser that shows one page at a time: type a whole "
+    "address, then take a screenshot. Nothing was done"
+)
 
 
-def _write_profile(life: Path, settings) -> None:
-    home = workspace(life)
-    model = Path(settings.model_file).resolve() if settings.model_file else None
-    model_dir = model.parent if model else Path("/Volumes/LLM Models")
-    world = Path(settings.world_dir)
-    data = Path(settings.data_dir)
-    profile = f"""(version 1)
-(deny default)
-(allow process-exec)
-(allow process-fork)
-(allow signal (target self))
-(allow sysctl-read)
-(allow mach-lookup
-    (global-name "com.apple.system.opendirectoryd.libinfo")
-    (global-name "com.apple.TrustEvaluationAgent"))
-(allow file-read-metadata)
-(allow file-read*
-    (subpath "{home}")
-    (subpath "{world}")
-    (subpath "/usr")
-    (subpath "/bin")
-    (subpath "/sbin")
-    (subpath "/System")
-    (subpath "/Library/Ruby/Gems/2.6.0/specifications")
-    (subpath "/Library/Ruby/Gems/2.6.0/gems")
-    (subpath "/opt/homebrew")
-    (subpath "/usr/local")
-    (subpath "/private/var/db/timezone")
-    (literal "/private/etc/ssl/openssl.cnf")
-    (literal "/private/etc/ssl/cert.pem")
-    (subpath "{model_dir}")
-    (literal "/dev/null")
-    (literal "/")
-    (literal "/dev/urandom")
-    (literal "/dev/random"))
-(allow file-write*
-    (subpath "{home}")
-    (subpath "{world}")
-    (subpath "{root(life) / "browser"}")
-    (literal "/dev/null"))
-(allow network-outbound
-    (remote ip "localhost:{PROXY_PORT}"))
-(deny network*)
-(deny file-read* (subpath "{Path.home()}"))
-(deny file-read* (subpath "/Users"))
-(deny file-read* (subpath "{data}"))
-(deny file-write* (subpath "{data}"))
-(deny file-write* (subpath "{model_dir}"))
-"""
-    path = profile_file(life)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # The workspace and the notes folder must stay usable. The deny of the home folder is
-    # wider, so those two are allowed again after it. Seatbelt uses the last matching rule.
-    path.write_text(
-        profile
-        + f'(allow file-read* (subpath "{home}"))\n'
-        + f'(allow file-write* (subpath "{home}"))\n'
-        + f'(allow file-read* (subpath "{world}"))\n'
-        + f'(allow file-write* (subpath "{world}"))\n',
-        encoding="utf-8",
-    )
-
-
-def _ensure_proxy(life: Path) -> None:
-    record = root(life) / "run" / "proxy.pid"
-    try:
-        pid = json.loads(record.read_text(encoding="utf-8")).get("pid")
-        if isinstance(pid, int):
-            os.kill(pid, 0)
-            return
-    except (OSError, ValueError):
-        pass
-    switch = root(life) / "internet.json"
-    if not switch.exists():
-        switch.write_text(json.dumps({"on": True, "id": "0" * 32, "run": ""}), encoding="utf-8")
-    log = root(life) / "logs" / "egress"
-    log.mkdir(parents=True, exist_ok=True)
-    subprocess.Popen(
-        [sys.executable, str(Path(__file__).resolve().parents[1] / "macos" / "egress_proxy.py"),
-         "--port", str(PROXY_PORT), "--switch", str(switch), "--parent", str(os.getpid()),
-         "--record", str(record)],
-        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
-    )
-    for _ in range(50):
-        if record.is_file():
-            return
-        time.sleep(0.1)
-
-
-def _can_switch_user() -> bool:
-    if os.geteuid() == 0:
-        return False
-    try:
-        import pwd
-        pwd.getpwnam(USER)
-    except (ImportError, KeyError):
-        return False
-    try:
-        done = subprocess.run(["sudo", "-n", "-u", USER, "--", "/usr/bin/true"], capture_output=True, timeout=5)
-    except (OSError, subprocess.SubprocessError):
-        return False
-    return done.returncode == 0
-
-
-def _browser() -> str:
-    for candidate in BROWSER_CANDIDATES:
-        if os.path.isabs(candidate) and os.path.isfile(candidate):
-            return candidate
-        found = shutil.which(candidate)
-        if found:
-            return found
-    return ""
-
-
-def _clean_env(home: Path) -> dict:
+def clean_env(life: Path) -> dict:
+    proxy = f"http://127.0.0.1:{PROXY_PORT}"
     return {
-        "PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        "HOME": str(home),
-        "TMPDIR": str(home / "tmp"),
-        "LANG": "C.UTF-8",
-        "http_proxy": f"http://127.0.0.1:{PROXY_PORT}",
-        "https_proxy": f"http://127.0.0.1:{PROXY_PORT}",
-        "HTTP_PROXY": f"http://127.0.0.1:{PROXY_PORT}",
-        "HTTPS_PROXY": f"http://127.0.0.1:{PROXY_PORT}",
+        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(guest_home(life)),
+        "USER": USER,
+        "LOGNAME": USER,
+        "SHELL": "/bin/bash",
+        "TMPDIR": str(workspace(life) / "tmp"),
+        "LANG": "en_US.UTF-8",
+        "LC_CTYPE": "UTF-8",
+        "BASH_SILENCE_DEPRECATION_WARNING": "1",
+        "http_proxy": proxy,
+        "https_proxy": proxy,
+        "HTTP_PROXY": proxy,
+        "HTTPS_PROXY": proxy,
     }
+
+
+# Where a path of the model's can begin: not inside a longer one, and not right after "$DIR".
+_STARTS = r"""(?<![\w./~$}-])(?<![^\s=(,:;|&<>\[{"'`]["'])"""
 
 
 def _quote(text: str) -> str:

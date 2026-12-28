@@ -1,80 +1,55 @@
 #!/bin/bash
-# Install Persistence Harness for this macOS user. Does not download a model.
+# Install Persistence Harness for this macOS user. Does not download the AI's own model.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+source "$ROOT/macos/python.sh"
 
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "This install is for macOS." >&2
+if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
+  echo "This install is for a Mac with Apple silicon." >&2
   exit 1
 fi
 
-mkdir -p "$SUPPORT" "$SUPPORT/embedding" "$SUPPORT/logs" "$LIFE"
-if [[ ! -x "$PYTHON" ]]; then
-  python3 -m venv "$VENV"
+mkdir -p "$SUPPORT"
+# The AI's account passes through this folder to its own ones, and sees nothing else in it.
+chmod 711 "$SUPPORT"
+mkdir -p "$SUPPORT/embedding" "$SUPPORT/logs" "$SUPPORT/checkpoints" "$LIFE"
+chmod 700 "$SUPPORT/embedding" "$SUPPORT/logs" "$SUPPORT/checkpoints"
+
+if [[ -x "$PYTHON" ]] && ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 14))'; then
+  echo "The Python in $VENV is not 3.14. Move that folder away, then run this again." >&2
+  exit 1
 fi
-"$PYTHON" -m pip install -r "$ROOT/requirements.txt"
+if [[ ! -x "$PYTHON" ]]; then
+  FOUND="$(find_python)" || { install_python; FOUND="$(find_python)"; }
+  "$FOUND" -m venv "$VENV"
+fi
+echo "Loading the parts the harness needs..."
+"$PYTHON" -m pip install --quiet --disable-pip-version-check -r "$ROOT/requirements.txt"
+echo "Loading the model that searches the AI's own archive (1.3 GB, once)..."
+"$PYTHON" -m macos.search_model "$SUPPORT/embedding"
 
 BACKEND="${PERSISTENCE_BACKEND:-openai-local}"
-if [[ "$BACKEND" != "openai-local" && "$BACKEND" != "ollama" && "$BACKEND" != "llama" ]]; then
+ENGINE="" MODEL=""
+case "$BACKEND" in
+openai-local | ollama) ;;
+llama)
+  for ENGINE in "${PERSISTENCE_ENGINE:-}" /opt/homebrew/bin/llama-server /usr/local/bin/llama-server; do
+    [[ -n "$ENGINE" && -x "$ENGINE" ]] && break
+    ENGINE=""
+  done
+  MODEL="${PERSISTENCE_MODEL:-}"
+  if [[ -z "$ENGINE" || ! -f "$MODEL" ]]; then
+    echo "Set PERSISTENCE_ENGINE to llama-server and PERSISTENCE_MODEL to the .gguf file." >&2
+    exit 1
+  fi
+  ;;
+*)
   echo "PERSISTENCE_BACKEND must be openai-local, ollama or llama." >&2
   exit 1
-fi
-if [[ "$BACKEND" == "openai-local" || "$BACKEND" == "ollama" ]]; then
-  if [[ ! -f "$LIFE/life.toml" ]]; then
-    "$PYTHON" -m harness.run --life "$LIFE" --new
-  fi
-  "$PYTHON" "$ROOT/macos/local_server.py" prepare "$LIFE/life.toml"
-  cat > "$ROOT/place.txt" <<EOF
-machine=
-ssh port=
-engine=
-model=
-embedding=$SUPPORT/embedding
-runs=$SUPPORT
-EOF
-  "$PYTHON" - "$LIFE/life.toml" <<'PY'
-import sys
-from pathlib import Path
-path = Path(sys.argv[1])
-text = path.read_text(encoding="utf-8")
-lines, seen = [], False
-for line in text.splitlines():
-    key = line.split("=", 1)[0].strip().lstrip("# ").strip()
-    if key == "world" and not seen and (line.startswith("#") or line.startswith("world")):
-        lines.append('world = "sandbox"')
-        seen = True
-    else:
-        lines.append(line)
-if not seen:
-    lines.append('world = "sandbox"')
-path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-PY
-else
-if [[ -n "${PERSISTENCE_ENGINE:-}" ]]; then
-  ENGINE="$PERSISTENCE_ENGINE"
-elif [[ -x /opt/homebrew/bin/llama-server ]]; then
-  ENGINE=/opt/homebrew/bin/llama-server
-elif [[ -x /usr/local/bin/llama-server ]]; then
-  ENGINE=/usr/local/bin/llama-server
-else
-  ENGINE=/opt/homebrew/bin/llama-server
-fi
-if [[ ! -x "$ENGINE" ]]; then
-  echo "llama-server was not found at $ENGINE." >&2
-  echo "Set PERSISTENCE_ENGINE to that program, or use the local OpenAI server." >&2
-  exit 1
-fi
-MODEL="${PERSISTENCE_MODEL:-}"
-if [[ -z "$MODEL" ]]; then
-  MODEL="$(find "/Volumes/LLM Models" -name '*.gguf' -print -quit 2>/dev/null || true)"
-fi
-if [[ -z "$MODEL" ]]; then
-  echo "No .gguf file was found in /Volumes/LLM Models."
-  echo "Set PERSISTENCE_MODEL to the model file, then run this again."
-  exit 1
-fi
+  ;;
+esac
 
-cat > "$ROOT/place.txt" <<EOF
+cat > "$SUPPORT/place.txt" <<EOF
 machine=
 ssh port=
 engine=$ENGINE
@@ -84,56 +59,19 @@ runs=$SUPPORT
 EOF
 
 if [[ ! -f "$LIFE/life.toml" ]]; then
-  "$PYTHON" -m harness.run --life "$LIFE" --new
+  "$PYTHON" -m harness.run --life "$LIFE" --new >/dev/null
 fi
-# The new life starts as memory only. Give it the sandbox computer and the local model.
-"$PYTHON" - "$LIFE/life.toml" "$ENGINE" "$MODEL" <<'PY'
-import sys
-from pathlib import Path
-path, engine, model = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
-text = path.read_text(encoding="utf-8")
-lines = []
-seen = set()
-want = {
-    "world": '"sandbox"',
-    "inference": '"managed"',
-    "server_program": repr(engine),
-    "model_file": repr(model),
-    "server_args": '["-ngl", "99"]',
-}
-for line in text.splitlines():
-    key = line.split("=", 1)[0].strip().lstrip("# ").strip()
-    if key in want and key not in seen and (line.startswith("#") or line.startswith(key)):
-        lines.append(f"{key} = {want[key]}")
-        seen.add(key)
-    else:
-        lines.append(line)
-for key, value in want.items():
-    if key not in seen:
-        lines.append(f"{key} = {value}")
-path.write_text("\n".join(lines) + "\n", encoding="utf-8")
-PY
+if [[ "$BACKEND" == "llama" ]]; then
+  "$PYTHON" -m macos.local_server engine "$LIFE/life.toml" "$ENGINE" "$MODEL"
+else
+  "$PYTHON" -m macos.local_server prepare "$LIFE/life.toml"
 fi
 
-mkdir -p "$SUPPORT"
 rm -f "${HOME}/Library/LaunchAgents/${LABEL}.plist"
-cat > "$PLIST" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>${LABEL}</string>
-  <key>WorkingDirectory</key><string>${ROOT}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>${ROOT}/macos/run.sh</string>
-  </array>
-  <key>RunAtLoad</key><true/>
-  <key>StandardOutPath</key><string>${SUPPORT}/logs/launchd.out</string>
-  <key>StandardErrorPath</key><string>${SUPPORT}/logs/launchd.err</string>
-</dict>
-</plist>
-EOF
+"$PYTHON" -m macos.launchd "$PLIST" "$LABEL" "$ROOT" "$SUPPORT" "$LIFE" "$PORT"
 
+if ! id "$AI_USER" >/dev/null 2>&1; then
+  echo "One step is left: $ROOT/macos/setup-sandbox.sh makes the AI's own account. It needs an administrator."
+fi
 echo "Installed. Start with: $ROOT/macos/start.sh"
-echo "The window stays on 127.0.0.1. Phone access is macos/remote-on.sh, and only through Tailscale."
+echo "The page stays on 127.0.0.1. Phone access is macos/remote-on.sh, and only through Tailscale."

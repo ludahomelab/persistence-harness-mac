@@ -47,6 +47,9 @@ def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o711)
+    installed = Path(os.environ.get("PERSISTENCE_SUPPORT", "/Users/Shared/PersistenceHarness")) / "browser"
+    if installed.is_dir() and not (folder / "browser").exists():
+        (folder / "browser").symlink_to(installed)
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
     from harness import sandbox_world
     from harness.sandbox_paths import has_screen

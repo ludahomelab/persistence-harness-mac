@@ -24,6 +24,7 @@ PROGRAMS = (
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
     "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/tmp/chromium",  # (only for the tests on Linux)
 )
 HOME = os.path.expanduser("~")
 FOLDER = os.path.join(HOME, ".browser")
@@ -57,6 +58,9 @@ class Trouble(Exception):
 
 
 class Chrome:
+    """Chrome's own inner walls are off (--no-sandbox): macOS allows no sandbox within a sandbox, and the
+    whole of it already runs within the AI's, as the AI's account."""
+
     def __init__(self, program):
         os.makedirs(FOLDER, exist_ok=True)
         for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
@@ -276,7 +280,9 @@ def keep():
                     line.sendall(b'{"good": true, "said": ""}\n')
                     break
                 said = {"good": True, "said": chrome.do(given[0], given[1:]) or ""}
-            except (Trouble, OSError, ValueError, KeyError, IndexError) as error:
+            except IndexError:
+                said = {"good": False, "said": f"{given[0]} needs more words after it: browser, with nothing after it, says which"}
+            except (Trouble, OSError, ValueError, KeyError) as error:
                 said = {"good": False, "said": str(error) or type(error).__name__}
             try:
                 line.sendall(json.dumps(said).encode() + b"\n")
@@ -301,6 +307,8 @@ def main(given):
     if not given:
         print(__doc__.split("\n\n")[1], file=sys.stderr)
         return 2
+    if given[0] == "type64" and len(given) > 1:  # (from the harness: nothing in it is taken for a path of the shell)
+        given = ["type", base64.b64decode(given[1]).decode("utf-8")]
     if given[0] == "picture" and len(given) > 1:
         given = ["picture", os.path.abspath(given[1])]
     os.chdir(PLACE)

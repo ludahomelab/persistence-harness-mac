@@ -9,13 +9,21 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    name: macos-15-intel
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: |
-          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pyobjc-core==13.1 pyobjc-framework-Cocoa==13.1
-          /tmp/v/bin/python tests/mac_vm/probe.py
+      - run: python3 tests/mac_vm/probe.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: probe-${{ matrix.os }}
+          path: /tmp/pictures
+          retention-days: 3

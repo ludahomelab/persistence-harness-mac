@@ -1,12 +1,38 @@
-import base64, subprocess, sys, time
+import plistlib, subprocess, sys, time
 from pathlib import Path
-for name, file in (("old", "tests/mac_vm/old_choose.py"), ("new", "macos/choose_folder.py")):
-    one = subprocess.Popen([sys.executable, file, "A test"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    time.sleep(5); up = one.poll() is None
-    subprocess.run(["screencapture", "-x", "/tmp/x.png"]); one.terminate(); said = one.communicate()[1]
-    print("==", name, "up" if up else "ended", "expecting void" in said, "ValueError" in said, "Traceback" in said, "\n", said[-1500:], flush=True)
-    subprocess.run(["sips", "-Z", "800", "-s", "format", "jpeg", "-s", "formatOptions", "35", "/tmp/x.png", "--out", "/tmp/x.jpg"], capture_output=True)
-    text = base64.b64encode(Path("/tmp/x.jpg").read_bytes()).decode()
-    print(f"PIC {name}.png")
-    for n in range(0, len(text), 4000): print("B64 " + text[n:n + 4000])
-    print("END", flush=True)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from macos import notice
+
+P = Path("/tmp/pictures"); P.mkdir(exist_ok=True)
+sh = lambda c, t=60: subprocess.run(["/bin/bash", "-c", c], text=True, capture_output=True, timeout=t)
+def pic(name): sh(f"screencapture -x {P}/{name}.png")
+
+ALLOW = '''tell application "System Events"
+  set out to ""
+  tell process "NotificationCenter"
+    repeat with w in windows
+      set out to out & name of w & ": "
+      repeat with e in (entire contents of w)
+        try
+          set out to out & (class of e as text) & "/" & (description of e as text) & "/" & (name of e as text) & "; "
+        end try
+      end repeat
+    end repeat
+  end tell
+  return out
+end tell'''
+for name, keys in (("element", {"LSUIElement": True}), ("background", {"LSUIElement": None, "LSBackgroundOnly": True}), ("plain", {"LSUIElement": None})):
+    app = Path("/tmp/n") / name / f"PH {name}.app"
+    notice.make(app)
+    f = app / "Contents/Info.plist"; d = plistlib.loads(f.read_bytes())
+    if name == "element": print(d, sh(f"ls -lR '{app}'; file '{app}/Contents/MacOS/'*").stdout)
+    d |= {"CFBundleIdentifier": f"local.probe.{name}", "CFBundleName": f"PH {name}", "CFBundleDisplayName": f"PH {name}"} | keys
+    f.write_bytes(plistlib.dumps({k: v for k, v in d.items() if v is not None}))
+    print(sh(f"codesign -f -s - '{app}'; codesign -dv '{app}'").stderr)
+    began = time.strftime("%Y-%m-%d %H:%M:%S")
+    for n in (1, 2):
+        notice.show(app, f"Née {name} {n}", f"“Made-up run” needs you — {n}")
+        time.sleep(2.5); pic(f"{name}-{n}")
+        r = sh(f"osascript -e '{ALLOW}'"); print(name, n, "WINDOWS", r.stdout[:1500], r.stderr[:300])
+        time.sleep(4)
+    r = sh(f"log show --style compact --start '{began}' --predicate 'eventMessage CONTAINS \"local.probe.{name}\"' | cut -c1-330 | tail -25"); print(r.stdout)

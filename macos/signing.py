@@ -19,12 +19,17 @@ def _run(*words: str, given: bytes = b"") -> bytes:
 
 
 def new() -> bytes:
-    der = _run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-outform", "DER")
-    private = re.search(rb"\x04\x20(.{32})", der, re.S)
-    public = re.search(rb"\x03\x42\x00\x04(.{64})", der, re.S)
+    return kept(_run("ecparam", "-name", "prime256v1", "-genkey", "-noout", "-outform", "DER"))
+
+
+def kept(der: bytes) -> bytes:
+    """A private number that begins with zeros can be written shorter: about one key in 256."""
+    begun = re.match(rb"\x30.\x02\x01\x01\x04([\x01-\x20])", der, re.S)
+    private = der[begun.end() : begun.end() + begun[1][0]] if begun else b""
+    public = re.search(rb"\x03\x42\x00\x04(.{64})", der[len(private) :], re.S)
     if not private or not public:
         raise OSError("openssl made a key of another form")
-    return HEAD + public[1] + private[1]
+    return HEAD + public[1] + private.rjust(32, b"\0")
 
 
 def _der(blob: bytes) -> bytes:

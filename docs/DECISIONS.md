@@ -56,6 +56,13 @@ asked on the way; this is the place to disagree with one.
   that is signed in. The installer loads the newest one from Google (100 MB) and replaces it at every repair or update.
   Its own inner sandbox is off, because macOS allows none within another. So a website that breaks out of the
   browser is where the AI's commands are, and no further.
+- **No screen where no browser runs.** Whether a browser starts for an account that is not signed in depends on macOS. On a test
+  machine with macOS 26 (Intel) this one started as the AI's account. With macOS 15 (Intel) every version
+  tried (126 to 162) and Firefox ended at once, inside a part of macOS and not of the browser: `_xpc_api_misuse` in `libxpc`, on the thread
+  `WMClientWindowManager`, which speaks with macOS's window manager. The owner's account has no such trouble. macOS 14 is not known yet. So the installer
+  tries the browser once as the AI would use it. Where it does not run, it is deleted again, and the AI has no
+  `desktop` tool and is not told of a screen. Its shell, web search and pages as text do not need it. Signing the AI's account in on the screen
+  would very likely help, and was left out: it would then have a session of its own on the owner's Mac.
 - **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
   not allowed in a sandbox, and `setsid` does not exist there.
 - **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,

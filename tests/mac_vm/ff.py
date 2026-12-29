@@ -8,14 +8,14 @@ prefs = {"browser.shell.checkDefaultBrowser": False, "datareporting.policy.dataS
  "browser.startup.homepage_override.mstone": "ignore", "browser.sessionstore.resume_from_crash": False, "gfx.webrender.software": True, "gfx.canvas.accelerated": False, "layers.acceleration.disabled": True, "network.captive-portal-service.enabled": False, "network.connectivity-service.enabled": False, "remote.active-protocols": 1}
 if PROXY: prefs |= {"network.proxy.type": 1, "network.proxy.http": "127.0.0.1", "network.proxy.http_port": int(PROXY), "network.proxy.ssl": "127.0.0.1", "network.proxy.ssl_port": int(PROXY)}
 open(prof + "/user.js", "w").write("".join(f"user_pref({json.dumps(k)}, {json.dumps(v)});\n" for k, v in prefs.items()))
-env = {**os.environ, "HOME": WORK, "TMPDIR": WORK, "MOZ_HEADLESS": "1", "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_HEADLESS_WIDTH": "1280", "MOZ_HEADLESS_HEIGHT": "800", "MOZ_DISABLE_AUTO_SAFE_MODE": "1"}
+env = {**os.environ, "HOME": WORK, **({} if os.environ.get("NOFIX") else {"CFFIXED_USER_HOME": WORK}), "TMPDIR": WORK, "MOZ_HEADLESS": "1", "MOZ_CRASHREPORTER_DISABLE": "1", "MOZ_HEADLESS_WIDTH": "1280", "MOZ_HEADLESS_HEIGHT": "800", "MOZ_DISABLE_AUTO_SAFE_MODE": "1"}
 for s in ("CONTENT", "GPU", "RDD", "SOCKET_PROCESS", "UTILITY", "GMP"): env[f"MOZ_DISABLE_{s}_SANDBOX"] = "1"
 log = open(WORK + "/said.txt", "wb")
 p = subprocess.Popen([PROG, "--headless", "--no-remote", "-profile", prof, "--remote-debugging-port", str(PORT), "about:blank"], env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
 def fail(why):
     print("BAD", why, f"{time.monotonic()-T0:.1f}s", "alive" if p.poll() is None else f"exit {p.returncode}", open(WORK + "/said.txt", errors="replace").read()[-900:].replace("\n", " | ")); p.kill(); sys.exit(1)
 s = None
-while time.monotonic() - T0 < 25:
+while time.monotonic() - T0 < 80:
     try: s = socket.create_connection(("127.0.0.1", PORT), 2); break
     except OSError:
         if p.poll() is not None: fail("ended")

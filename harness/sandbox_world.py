@@ -22,6 +22,7 @@ import pwd
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -32,11 +33,12 @@ from pathlib import Path
 from .sandbox_files import SandboxFiles, folder, plain_file
 from .sandbox_paths import (
     PROXY_PORT,
+    SUPPORT_VARIABLE,
     USER,
+    filter_logs,
     guest_home,
     internet_file,
     owners,
-    proxy_record,
     root,
     screen_file,
     small_programs,
@@ -79,6 +81,8 @@ PORT_TAKEN = (
     "Another program on this Mac uses port {}, which the AI's internet needs, so its commands are "
     "not run."
 )
+PORT_FILE = "proxy-port.json"  # (vm/egress_proxy.py writes it once it listens)
+FILTER_SECONDS, FILTER_AGAIN = 60.0, 20.0
 MOST_PICTURE = 20_000_000
 
 BROWSER_CANDIDATES = (
@@ -131,7 +135,7 @@ _HELPERS = tuple(
 def sandbox_world(settings) -> World:
     """Nothing is started here. The first command opens the box."""
     life = Path(settings.data_dir).parent
-    shell = SandboxShell(Box.of(life, Path(settings.world_dir)))
+    shell = SandboxShell(Box.of(life, Path(settings.world_dir), settings.shown_timezone))
     fetcher = CurlFetcher(shell, proxy=f"http://127.0.0.1:{PROXY_PORT}")
     search = WebSearch.of(fetcher, tuple(getattr(settings, "search_sites", ())))
     return World(shell, fetcher, search, SandboxDesktop(life, shell), SandboxFiles(settings.world_dir))
@@ -220,11 +224,11 @@ def _proxies() -> list[tuple[int, int]]:
     rows = _process_rows(PYTHON_PROGRAMS)
     if rows is None:
         raise OSError("the running programs could not be listed")
-    program = os.path.join("macos", "egress_proxy.py")
+    program = os.path.join("vm", "egress_proxy.py")
     return [
         (row["ProcessId"], who[0])
         for row in rows
-        if any(w.endswith(program) for w in command_arguments(row.get("CommandLine") or "")[:3])
+        if any(w.endswith(program) for w in command_arguments(row.get("CommandLine") or "")[:4])
         and (who := identity(row["ProcessId"]))
     ]
 
@@ -282,22 +286,80 @@ def carry_switch(life: Path) -> bool:
     return said["on"]
 
 
+def filter_answer(life: Path) -> tuple[bool | None, tuple[bool, str] | None]:
+    """(whether this run's filter works, None: not known; what it says it does: on, and the number of
+    the switching it follows)."""
+    from vm.egress_proxy import SWITCH_ANSWER
+
+    try:
+        running, folder = dict(_proxies()), filter_logs(life)
+    except OSError:
+        return None, None
+    try:
+        port = json.loads((folder / PORT_FILE).read_text(encoding="ascii"))
+        if running.get(port["pid"]) != port["created"]:
+            return False, None
+        said = json.loads((folder / SWITCH_ANSWER).read_text(encoding="ascii"))
+        same = (said["pid"], said["created"]) == (port["pid"], port["created"])
+        return True, (said["on"], said["id"]) if same else None
+    except FileNotFoundError:
+        return (True, None) if (folder / PORT_FILE).exists() else (False, None)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
+
+
+def filter_command(life: Path, harness: int, zone: str) -> list[str]:
+    """How the web filter is started: with nothing of the harness in reach (-I), and until the
+    harness that it serves has ended, however it ended."""
+    import certifi
+
+    program = Path(__file__).resolve().parents[1] / "vm" / "egress_proxy.py"
+    return [sys.executable, "-I", str(program), "--port", str(PROXY_PORT), "--log-dir", str(filter_logs(life)),
+            "--qemu-pid", str(harness), "--cafile", certifi.where(), "--shown-timezone", zone]  # fmt: skip
+
+
+def _filter_env() -> dict:
+    """Without the keys that the harness was given for its model."""
+    kept = ("HOME", "LANG", "LOGNAME", "PATH", "TMPDIR", "TZ", "USER", SUPPORT_VARIABLE)
+    return {name: os.environ[name] for name in kept if name in os.environ}
+
+
+def _listens(port: Path) -> int:
+    """The process that says it listens, or 0."""
+    try:
+        said = json.loads(port.read_text(encoding="ascii"))
+        return said["pid"] if said["port"] == PROXY_PORT else 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return 0
+
+
+def _port_taken() -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind(("127.0.0.1", PROXY_PORT))
+        except OSError:
+            return True
+    return False
+
+
 class Box:
     """The sandbox user, for one run: who may use it now, its folders and its way out."""
 
     _all: dict[Path, Box] = {}
     _guard = threading.RLock()
 
-    def __init__(self, life: Path, world_dir: Path):
-        self.life, self.world_dir = Path(life), Path(world_dir)
+    def __init__(self, life: Path, world_dir: Path, zone: str = "local"):
+        self.life, self.world_dir, self.zone = Path(life), Path(world_dir), zone
         self.lock = None
         self.proxy: subprocess.Popen | None = None
+        self.again = 0.0
         self.profile = ""
 
     @classmethod
-    def of(cls, life: Path, world_dir: Path) -> Box:
+    def of(cls, life: Path, world_dir: Path, zone: str = "local") -> Box:
         with cls._guard:
-            return cls._all.setdefault(Path(life), cls(life, world_dir))
+            return cls._all.setdefault(Path(life), cls(life, world_dir, zone))
 
     def open(self) -> None:
         """MachineUnreachable, with the reason, when the model's commands cannot run now."""
@@ -316,7 +378,9 @@ class Box:
                         f"the folders of the AI's account could not be made ready ({error})"
                     ) from None
                 atexit.register(self.close)
-            if self.proxy is None or self.proxy.poll() is not None:
+            if self.proxy is not None and self.proxy.poll() is None:
+                return
+            if self.proxy is not None or time.monotonic() >= self.again:
                 self._start_proxy()
 
     def _take(self) -> None:
@@ -336,32 +400,29 @@ class Box:
         self.lock = lock
 
     def _start_proxy(self) -> None:
-        from .power import identity
-
-        switch, record = internet_file(self.life), proxy_record(self.life)
+        """The web filter (vm/egress_proxy.py), the same as on Windows, for as long as this harness
+        lives. It does not start while the way to the internet cannot be learned, as when the network
+        is down: then the commands run without internet, and a later one tries again."""
+        self.proxy, folder = None, filter_logs(self.life)
         carry_switch(self.life)
-        for path in (record.parent, root(self.life) / "logs" / "egress"):
-            path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        record.unlink(missing_ok=True)
-        program = Path(__file__).resolve().parents[1] / "macos" / "egress_proxy.py"
-        with open(root(self.life) / "logs" / "egress" / "proxy.log", "ab") as log:
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        port = folder / PORT_FILE
+        port.unlink(missing_ok=True)
+        with open(folder / "filter.log", "ab") as log:
             proxy = subprocess.Popen(
-                [sys.executable, str(program), "--port", str(PROXY_PORT), "--switch", str(switch),
-                 "--parent", str(os.getpid()), "--record", str(record)],
+                filter_command(self.life, os.getpid(), self.zone), env=_filter_env(),
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             )  # fmt: skip
-        end = time.monotonic() + 15
-        while not record.is_file():
+        end = time.monotonic() + FILTER_SECONDS
+        while _listens(port) != proxy.pid:
             if proxy.poll() is not None or time.monotonic() >= end:
                 proxy.kill()
                 proxy.wait()
-                raise MachineUnreachable(PORT_TAKEN.format(PROXY_PORT))
+                self.again = time.monotonic() + FILTER_AGAIN
+                if _port_taken():
+                    raise MachineUnreachable(PORT_TAKEN.format(PROXY_PORT))
+                return
             time.sleep(0.02)
-        who = identity(proxy.pid)
-        said = {"pid": proxy.pid, "port": PROXY_PORT, "created": who and who[0]}
-        new = record.with_suffix(".new")
-        new.write_text(json.dumps(said), encoding="utf-8")
-        os.replace(new, record)
         self.proxy = proxy
 
     def close(self) -> None:
@@ -374,7 +435,7 @@ class Box:
                 self.proxy.kill()
                 self.proxy.wait()
                 self.proxy = None
-                proxy_record(self.life).unlink(missing_ok=True)
+                (filter_logs(self.life) / PORT_FILE).unlink(missing_ok=True)
             end_programs()
             self.lock.close()
             self.lock = None
@@ -392,8 +453,14 @@ _LOOK = "list,search,read,execute,readattr,readextattr,readsecurity"
 _SMALL = {
     "nohup": '#!/bin/bash\n[ $# -gt 0 ] || { echo "usage: nohup command [argument ...]" >&2; exit 127; }\n'
     "trap '' HUP\n" 'exec "$@"\n',
-    "setsid": "#!/usr/bin/perl\nuse POSIX;while(@ARGV&&$ARGV[0]=~/^-/){shift}\n"
-    'if(getpgrp()==$$){my $k=fork;exit 1 unless defined $k;exit 0 if $k}\nPOSIX::setsid();exec @ARGV;exit 127;\n',
+    "setsid": r"""#!/usr/bin/perl
+use POSIX;my($f,$w)=(0,0);
+while(@ARGV&&$ARGV[0]=~/^-(.+)/){my $o=$1;shift;last if $o eq "-";
+$f=1 if $o eq "-fork"||$o=~/^\w*f/;$w=1 if $o eq "-wait"||$o=~/^\w*w/}
+if($f||getpgrp()==$$){my $k=fork;exit 1 unless defined $k;
+if($k){exit 0 unless $w;waitpid $k,0;exit(($?&127)?128+($?&127):$?>>8)}}
+POSIX::setsid();exec {$ARGV[0]} @ARGV if @ARGV;exit 127;
+""",
 }
 
 

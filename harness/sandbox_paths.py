@@ -6,12 +6,12 @@ import os
 import sys
 from pathlib import Path
 
+from .place import ON_A_MAC as SHARED
+from .place import SUPPORT_VARIABLE, on_a_mac
+
 USER = "persistence-sandbox"
 PROXY_PORT = 3128
 MODEL_PORT_NOTE = "the model server is not reached from inside the sandbox"
-
-SUPPORT_VARIABLE = "PERSISTENCE_SUPPORT"
-SHARED = Path("/Users/Shared/PersistenceHarness")
 
 
 def root(life: Path) -> Path:
@@ -41,19 +41,15 @@ def internet_file(life: Path) -> Path:
     return root(life) / "internet.json"
 
 
-def proxy_record(life: Path) -> Path:
-    return root(life) / "run" / "proxy.pid"
+def filter_logs(life: Path) -> Path:
+    """What the web filter (vm/egress_proxy.py) writes down: each connection, and where it listens."""
+    return root(life) / "logs" / "egress"
 
 
 def support() -> Path:
-    """The folder of this harness's data. On a Mac it is outside the owner's home, so the sandbox
-    user needs no way into that home, and it has no space in its name, so a path in the model's
-    commands stays one word. Another folder, for a test, is named in PERSISTENCE_SUPPORT."""
-    named = os.environ.get(SUPPORT_VARIABLE, "")
-    if named:
-        return Path(named)
-    if sys.platform == "darwin":
-        return SHARED
+    """The folder of this harness's data (place.py says why it is where it is on a Mac)."""
+    if os.environ.get(SUPPORT_VARIABLE) or sys.platform == "darwin":
+        return on_a_mac()
     return Path.home() / ".local" / "share" / "persistence-harness"
 
 
@@ -66,3 +62,6 @@ def owners() -> Path:
     if sys.platform == "darwin":
         return Path.home() / "Library" / "Application Support" / "Persistence Harness"
     return support()
+
+
+__all__ = ["SHARED", "SUPPORT_VARIABLE"]

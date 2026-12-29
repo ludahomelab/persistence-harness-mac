@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import json
+import time
 
 from harness import internet_switch
 from harness.power import VmPaths
@@ -10,33 +10,40 @@ from harness.power import VmPaths
 from .life import WindowError
 
 
-def _sandbox_state(run, machine) -> dict:
+def _on_a_mac(run) -> internet_switch.State:
+    """How the internet of a run on a Mac stands. As on Windows, "off" is said only when the filter
+    that runs has answered with this very switching, or when none runs."""
+    from harness.sandbox_world import filter_answer
+
     try:
         choice = internet_switch.wanted(run)
-        on = choice.on
-        since = choice.changes[-1][0] if choice.changes else None
     except ValueError:
-        on, since = False, None
-    try:
-        said = json.loads((machine / "internet.json").read_text(encoding="utf-8"))
-        carried = said.get("on") is on
-    except (OSError, ValueError):
-        carried = False
-    return {
-        "state": "on" if on else "off",
-        "on": on,
-        "since": since,
-        "carried": carried,
-        "words": "" if on else "The internet is off. Its computer has no connection until you switch it on.",
-    }
+        return internet_switch.State("not confirmed", True, None, False, internet_switch._UNREADABLE)
+    since = choice.changes[-1][0] if choice.changes else None
+    runs, said = filter_answer(run)
+    if runs is False:
+        words = "" if choice.on else internet_switch._FROM_NEXT
+        return internet_switch.State("on" if choice.on else "off", choice.on, since, False, words)
+    if said == (choice.on, choice.id) or (choice.on and said is None and since is None):
+        words = "" if choice.on else internet_switch._OFF
+        return internet_switch.State("on" if choice.on else "off", choice.on, since, True, words)
+    if since is not None and 0 <= time.time() - since < internet_switch.SETTLE_SECONDS:
+        words = internet_switch._WAITS.format("on" if choice.on else "off")
+        return internet_switch.State("switching", choice.on, since, True, words)
+    words = internet_switch._unconfirmed(choice.on)
+    return internet_switch.State("not confirmed", choice.on, since, True, words)
 
 
-def _sandbox_switch(run, machine, on: bool) -> dict:
+def _switch_on_a_mac(run, on: bool) -> internet_switch.State:
     from harness.sandbox_world import carry_switch
 
     internet_switch.remember(run, on)
     carry_switch(run)
-    return _sandbox_state(run, machine)
+    end = time.monotonic() + internet_switch.ANSWER_SECONDS
+    while (found := _on_a_mac(run)).state == "switching" and time.monotonic() < end:
+        time.sleep(0.1)
+    return found
+
 
 ROUTE = "/api/internet"
 _NONE = {"has": False, "state": "on", "on": True, "since": None, "carried": False, "words": ""}
@@ -56,7 +63,7 @@ def read(life) -> dict:
     if machine is None:
         return _NONE
     if life.s.world == "sandbox":
-        return {"has": True, **_sandbox_state(run, machine)}
+        return {"has": True, **_on_a_mac(run).as_dict()}
     return {"has": True, **internet_switch.state(run, machine).as_dict()}
 
 
@@ -67,7 +74,7 @@ def change(life, body: dict) -> dict:
     if body.keys() != {"on"} or type(body["on"]) is not bool:
         raise WindowError("The internet switch needs an explicit on or off choice.")
     if life.s.world == "sandbox":
-        return {"has": True, **_sandbox_switch(run, machine, body["on"])}
+        return {"has": True, **_switch_on_a_mac(run, body["on"]).as_dict()}
     try:
         found = internet_switch.switch(run, machine, body["on"])
     except internet_switch.SwitchError as error:

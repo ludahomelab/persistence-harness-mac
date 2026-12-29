@@ -1,0 +1,175 @@
+"""The parts of the Mac version that can be tried by themselves. Those that need nothing of macOS run anywhere but
+on Windows. All data here is made up."""
+
+import asyncio
+import os
+import re
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+UNIX, MAC = sys.platform != "win32", sys.platform == "darwin"
+if UNIX:
+    sys.path.insert(1, str(ROOT / "vm"))
+    import egress_proxy
+
+    from harness import place, sandbox_paths, sandbox_world
+    from macos import packages
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class Packages(unittest.TestCase):
+    TEXT = "# a note\nonnxruntime==1.32.0\nwin32_setctime==1.2.1\nnumpy==2.5.5\n"
+
+    def test_apple_silicon_has_the_same_as_windows(self):
+        self.assertEqual(packages.wanted("arm64", self.TEXT), ["onnxruntime==1.32.0", "numpy==2.5.5", *packages.MORE])
+
+    def test_intel_has_the_last_that_is_made_for_it(self):
+        self.assertEqual(packages.wanted("x86_64", self.TEXT), ["onnxruntime==1.23.2", "numpy==2.5.5", *packages.MORE])
+
+    def test_the_real_list_names_what_is_replaced(self):
+        names = [line.partition("==")[0] for line in packages.LIST.read_text("utf-8").splitlines()]
+        for name in (*packages.INTEL, *packages.NOT_HERE):
+            self.assertIn(name, names)
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class SmallPrograms(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        for name, text in sandbox_world._SMALL.items():
+            (self.folder / name).write_text(text)
+            (self.folder / name).chmod(0o755)
+
+    def run_one(self, *words):
+        began = time.monotonic()
+        code = subprocess.run([str(self.folder / words[0]), *words[1:]], stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL, timeout=20).returncode
+        return code, time.monotonic() - began
+
+    def test_setsid_goes_on_at_once_with_f(self):
+        for flag in ("-f", "--fork"):
+            code, seconds = self.run_one("setsid", flag, "sleep", "3")
+            self.assertEqual(code, 0)
+            self.assertLess(seconds, 2)
+
+    def test_setsid_waits_with_w_and_gives_the_code(self):
+        self.assertEqual(self.run_one("setsid", "-w", "sh", "-c", "exit 5")[0], 5)
+        self.assertEqual(self.run_one("setsid", "-fw", "sh", "-c", "exit 4")[0], 4)
+
+    def test_nohup_gives_the_code(self):
+        self.assertEqual(self.run_one("nohup", "sh", "-c", "exit 3")[0], 3)
+        self.assertEqual(self.run_one("nohup")[0], 127)
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class Filter(unittest.TestCase):
+    def test_it_is_the_one_of_windows_and_is_given_no_key(self):
+        command = sandbox_world.filter_command(Path("/x/life"), 42, "UTC")
+        self.assertEqual(command[1:3], ["-I", str(ROOT / "vm" / "egress_proxy.py")])
+        self.assertEqual(command[command.index("--qemu-pid") + 1], "42")
+        with mock.patch.dict(os.environ, {"HARNESS_MODEL_API_KEY": "k", "ANOTHER_KEY": "k"}):
+            self.assertNotIn("k", sandbox_world._filter_env().values())
+
+    def test_its_switch_is_where_it_looks(self):
+        life = Path("/x/life")
+        logs = sandbox_paths.filter_logs(life)
+        self.assertEqual(logs.parent.parent / egress_proxy.SWITCH_FILE, sandbox_paths.internet_file(life))
+
+    def test_a_connection_that_is_cut_off_ends_hard(self):
+        """What was not delivered yet is thrown away, and the other side is told so."""
+
+        async def go():
+            ended = asyncio.get_running_loop().create_future()
+
+            async def other(reader, _writer):
+                try:
+                    await asyncio.sleep(0.2)
+                    while await reader.read(65536):
+                        pass
+                    ended.set_result("an ordinary end")
+                except ConnectionResetError:
+                    ended.set_result("reset")
+
+            server = await asyncio.start_server(other, "127.0.0.1", 0)
+            _reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+            writer.write(b"x" * 300_000)
+            egress_proxy.cut_off(writer)
+            return await asyncio.wait_for(ended, 10)
+
+        self.assertEqual(asyncio.run(go()), "reset")
+
+    @unittest.skipUnless(MAC, "asks macOS")
+    def test_what_the_other_side_has_confirmed(self):
+        async def go():
+            async def other(_reader, _writer):
+                await asyncio.sleep(60)
+
+            server = await asyncio.start_server(other, "127.0.0.1", 0, limit=1024)
+            _reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+            writer.write(b"x" * 100)
+            for _ in range(100):
+                if egress_proxy.confirmed(writer, 100) == 100:
+                    break
+                await asyncio.sleep(0.02)
+            self.assertEqual(egress_proxy.confirmed(writer, 100), 100)
+            writer.write(b"x" * 20_000_000)
+            await asyncio.sleep(0.3)
+            self.assertLess(egress_proxy.confirmed(writer, 20_000_100), 20_000_100)
+
+        asyncio.run(go())
+
+    @unittest.skipUnless(MAC, "asks macOS")
+    def test_a_process_is_followed_to_its_end(self):
+        import macproc
+
+        child = subprocess.Popen(["/bin/sleep", "0.5"])
+        held = macproc.open_process(child.pid)
+        self.assertTrue(held.alive())
+        child.wait()
+        self.assertFalse(held.alive())
+
+    @unittest.skipUnless(MAC, "asks macOS")
+    def test_the_cards_of_this_mac(self):
+        import macproc
+
+        loop = macproc.adapter_facts(socket.if_nametoindex("lo0"))
+        self.assertTrue(egress_proxy.not_physical(loop))
+        self.assertIn("127.0.0.1", macproc.own_addresses())
+        self.assertEqual(macproc.interface_for("127.0.0.1"), socket.if_nametoindex("lo0"))
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class Places(unittest.TestCase):
+    def test_the_filter_can_read_the_place_file_by_itself(self):
+        """It is loaded by its path, with no package around it (vm/relay_wall.py)."""
+        text = (ROOT / "harness" / "place.py").read_text("utf-8")
+        self.assertFalse(re.findall(r"^from \.|^import harness|^from harness", text, re.M))
+
+    def test_the_folder_for_a_test(self):
+        with mock.patch.dict(os.environ, {place.SUPPORT_VARIABLE: "/x/y"}):
+            self.assertEqual(sandbox_paths.support(), Path("/x/y"))
+            self.assertEqual(sandbox_paths.owners(), Path("/x/y/owner"))
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class PathsOfTheModel(unittest.TestCase):
+    def test_its_names_lead_to_its_folders_and_others_do_not(self):
+        shell = sandbox_world.SandboxShell(sandbox_world.Box(Path("/r"), Path("/r/world")))
+        for given, meant in {
+            "cat /memory/a": "cat /r/world/memory/a",
+            "ls /tmp": "ls /r/sandbox/workspace/tmp",
+            "ls /private/tmp": "ls /private/tmp",
+            "cat /tmpfile $HOME/tmp": "cat /tmpfile $HOME/tmp",
+            "echo a>/home/sandbox/x": "echo a>/r/sandbox/workspace/home/x",
+        }.items():
+            self.assertEqual(shell.guest_paths(given), meant)
+
+
+if __name__ == "__main__":
+    unittest.main()

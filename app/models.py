@@ -12,6 +12,8 @@ followed. Deleted is only what the program itself put into its folders, by its o
 (ours.py), and what no run and no other model needs. As long as that is not known for sure, nothing
 is. A file of the user's own is never deleted, wherever it lies."""
 
+from __future__ import annotations
+
 import hashlib
 import json
 import os

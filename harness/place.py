@@ -21,8 +21,6 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from . import sandbox_paths
-
 POINTER = "place-pointer.txt"
 NEEDED = ("machine", "ssh port", "engine", "model", "embedding")
 OPTIONAL = ("machine name", "vision", "lora", "runs", "backups")
@@ -38,6 +36,18 @@ _PATH = re.compile(rf"[A-Za-z]:(?:\\{_PART})+")
 
 _MACHINE = re.compile(r"[ -~]*")
 _LOCAL = "%LOCALAPPDATA%\\"
+
+# On a Mac this harness keeps its data outside the owner's home, so the AI's own account needs no way
+# into that home, and without a space in the name, so a path in the AI's commands stays one word.
+# Another folder, for a test, is named in PERSISTENCE_SUPPORT. (Here, and not in sandbox_paths.py,
+# because the web filter reads this file by itself: vm/relay_wall.py.)
+SUPPORT_VARIABLE = "PERSISTENCE_SUPPORT"
+ON_A_MAC = Path("/Users/Shared/PersistenceHarness")
+
+
+def on_a_mac() -> Path:
+    return Path(os.environ.get(SUPPORT_VARIABLE) or ON_A_MAC)
+
 
 NOWHERE = Path("C:\\<not known>") if sys.platform == "win32" else Path("/<not known>")
 
@@ -90,7 +100,7 @@ def _pointed(folder: Path) -> Path:
     if line.startswith(_LOCAL) and sys.platform == "darwin":
         # (the Mac's one folder for this harness, in place of the program's own folder there)
         below = PureWindowsPath(line[len(_LOCAL) :]).parts[1:]
-        whole = str(sandbox_paths.support().joinpath(*below)) if below else ""
+        whole = str(on_a_mac().joinpath(*below)) if below else ""
     elif line.startswith(_LOCAL):
         whole = os.environ.get("LOCALAPPDATA", "") + line[len(_LOCAL) - 1 :]
     elif line.startswith(".\\"):

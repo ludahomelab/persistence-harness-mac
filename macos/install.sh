@@ -4,19 +4,24 @@ set -euo pipefail
 source "$(dirname "$0")/common.sh"
 source "$ROOT/macos/python.sh"
 
-if [[ "$(uname -s)" != "Darwin" || "$(uname -m)" != "arm64" ]]; then
-  echo "This install is for a Mac with Apple silicon." >&2
+if [[ "$(uname -s)" != "Darwin" ]]; then
+  echo "This install is for a Mac." >&2
+  exit 1
+fi
+if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 14 ]]; then
+  echo "This harness needs macOS 14 (Sonoma) or later." >&2
   exit 1
 fi
 
+cd "$ROOT"
 mkdir -p "$SUPPORT"
 # The AI's account passes through this folder to its own ones, and sees nothing else in it.
 chmod 711 "$SUPPORT"
 mkdir -p "$SUPPORT/embedding" "$SUPPORT/logs" "$SUPPORT/checkpoints" "$LIFE"
 chmod 700 "$SUPPORT/embedding" "$SUPPORT/logs" "$SUPPORT/checkpoints"
 
-if [[ -x "$PYTHON" ]] && ! "$PYTHON" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 14))'; then
-  echo "The Python in $VENV is not 3.14. Move that folder away, then run this again." >&2
+if [[ -x "$PYTHON" ]] && ! right_python "$PYTHON"; then
+  echo "The Python in $VENV is not $PYTHON_LINE. Move that folder away, then run this again." >&2
   exit 1
 fi
 if [[ ! -x "$PYTHON" ]]; then
@@ -24,7 +29,8 @@ if [[ ! -x "$PYTHON" ]]; then
   "$FOUND" -m venv "$VENV"
 fi
 echo "Loading the parts the harness needs..."
-"$PYTHON" -m pip install --quiet --disable-pip-version-check -r "$ROOT/requirements.txt"
+"$PYTHON" -m macos.packages "$SUPPORT/packages.txt"
+"$PYTHON" -m pip install --quiet --disable-pip-version-check --only-binary :all: -r "$SUPPORT/packages.txt"
 echo "Loading the model that searches the AI's own archive (1.3 GB, once)..."
 "$PYTHON" -m macos.search_model "$SUPPORT/embedding"
 

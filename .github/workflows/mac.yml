@@ -1,0 +1,58 @@
+name: Mac
+
+# On GitHub's own Macs, which are free for a public repository. Two are Intel, as a macOS VM on
+# Proxmox is. There is none with Sonoma (14) any more, so 15 stands in for it. A made-up model answers.
+on:
+  pull_request:
+  push:
+    branches: ["mac/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15-intel, macos-26-intel, macos-26]
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      PERSISTENCE_SUPPORT: /Users/Shared/ph-test/run
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: What this Mac is
+        run: tests/mac_vm/facts.sh
+      - uses: actions/cache@v6
+        with:
+          path: /Users/Shared/ph-test/run/embedding
+          key: search-model-${{ hashFiles('app/parts.json') }}
+          enableCrossOsArchive: false
+      - name: The AI's account
+        run: macos/setup-sandbox.sh
+      - name: A whole run with a made-up model, installed first
+        run: |
+          mkdir -p /Users/Shared/ph-test && chmod 711 /Users/Shared/ph-test
+          python3 tests/mac_vm/made_up_life.py /Users/Shared/ph-test/run
+      - name: The program's own check
+        if: always()
+        run: .venv/bin/python -m macos.selftest
+      - name: Attempts to break out as the AI's account
+        if: always()
+        run: .venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls
+      - name: The tests of the parts
+        if: always()
+        run: .venv/bin/python -B tests/mac_vm/units.py
+      - name: What the programs wrote
+        if: failure()
+        run: |
+          for f in $(find /Users/Shared/ph-test -name '*.log' -o -name '*.err' -o -name '*.out' | head -20); do echo "=== $f"; tail -40 "$f"; done

@@ -218,6 +218,8 @@ STOP_POLL_SECONDS = 0.5
 GONE_WAIT_SECONDS = 10.0
 GONE_POLL_SECONDS = 0.1
 
+SUPERVISOR_ENDS = 5.0
+
 
 def _minutes_and_seconds(seconds: float) -> str:
     """A wait as the line says it: "2 minutes 45 seconds", "1 minute", "30 seconds"."""
@@ -1418,8 +1420,13 @@ def _say_after_stop(
     `unread`: why the life's settings could not be read: the model's machine and internet are then
     "unknown" (`s` stands in with defaults, which name no machine)."""
     try:
-        facts = stopfacts.gather(s, unread=unread)
         uncertain = isinstance(result, (_UnconfirmedExit, _ExitNotVerified))
+        facts = stopfacts.gather(s, unread=unread)
+        # The harness has ended, and the program that watches over it ends a moment after it.
+        end = time.monotonic() + SUPERVISOR_ENDS
+        while facts.thinking.value == "stopping" and isinstance(result, str) and time.monotonic() < end:
+            time.sleep(0.25)
+            facts = stopfacts.gather(s, unread=unread)
         if uncertain and facts.thinking.value == "stopped":
             facts = stopfacts.Facts(
                 stopfacts.Fact(facts.thinking.name, "unknown", "harness exit was not confirmed"),

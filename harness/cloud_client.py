@@ -4,16 +4,15 @@ its stream says is its form's (cloud_forms.py). Nothing that the other side wrot
 a notice from here: it can repeat the key, the context or both."""
 
 import json
-import socket
 import sqlite3
 import ssl
-from contextlib import suppress
 
 import httpx
 
 from . import cloud, cloud_failures, cloud_forms, cloud_money, cloud_pictures
 from .config import Settings
 from .control import host_log
+from .cut import cut
 from .endpoint import EndpointModel, seen_from_the_start
 from .local_client import LocalModel, _Silence
 from .model import ModelDeclined, ModelFatal, ModelReply, ModelUnavailable, NeedsOwner
@@ -99,11 +98,7 @@ class CloudModel(EndpointModel):
         self._cut = reason or self._cut or ""
         self._cancel_reason = reason or self._cancel_reason
         if (sock := self._socket) is not None:
-
-            with suppress(OSError):
-                socket.socket.shutdown(sock, socket.SHUT_RDWR)
-            with suppress(OSError):
-                sock.close()
+            cut(sock)
 
     def _begins(self) -> None:
         self._cut, self._busy = None, True

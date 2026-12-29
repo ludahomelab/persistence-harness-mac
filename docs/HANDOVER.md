@@ -108,7 +108,10 @@ test where one is possible, and go on.
 6. **The app.** `.venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/app /tmp/pictures`. *Expected:* `0 failed`. Look at
    every picture, and then use it by hand, as the owner will: double-click, click through each page, the menu, Stop, Quit,
    the folder window, "Open at login" with a real sign-out and sign-in.
-   *Look for:* every window in which macOS asks for a permission. There should be none. Write down each one: what it
+   *Look for:* every window in which macOS asks for a permission. One is expected from the app: whether it may find devices on the
+   local network, when it first speaks to a model server at this VM's own number or on another computer ([Apple](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)).
+   Its text should name the model on another computer. Try it refused as well: the page has to say where to allow it. Programs from Terminal or over SSH are
+   not asked, but those that another app starts are, which may explain the window during the tests. There should be no other. Write down each one: what it
    says, when it comes, and whether the program works when it is refused. Is the icon in the menu bar visible in light and
    dark? Does a notice of macOS appear when something needs the owner (it goes through `osascript`, and the page shows it
    too)? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?

@@ -3,7 +3,9 @@ on another PC or online.
 It is tested as setup tests such a server ("It already runs"), and nothing else is changed: no run,
 no other model, not where the program keeps its files. The server itself is never started or ended."""
 
+import ipaddress
 import re
+import sys
 import threading
 import tomllib
 from collections.abc import Callable
@@ -22,6 +24,20 @@ SIZES = ("loaded_context_length", "context_length", "max_model_len")  # the last
 IDLE, WORKING, CHOOSE, FAILED, DONE = "idle", "working", "choose", "failed", "done"
 BUSY = "A test is still going on."
 NONE_LOADED = "The server holds no model now. Load one there, then press the button again."
+
+MAC_ASKS = (  # (from macOS 15 on it asks once, when a program first speaks to a computer nearby)
+    " If macOS asked whether Persistence Harness may find devices on your local network, that has to be allowed:"
+    " System Settings, Privacy & Security, Local Network."
+)
+
+
+def nearby(url: str) -> bool:
+    """On a Mac: a computer in the own network, for which macOS asks the owner."""
+    try:
+        at = ipaddress.ip_address(httpx.URL(url).host)
+    except (ValueError, httpx.InvalidURL):
+        return False
+    return sys.platform == "darwin" and at.is_private and not at.is_loopback
 
 
 class Refused(Exception):
@@ -121,7 +137,7 @@ class Server:
         good, said, *_ = self._out.ask(url, "", None, False, *secret)
         models = said.splitlines() if good else []
         if not good or not models:
-            return self._say(FAILED, NONE_LOADED if good else said)
+            return self._say(FAILED, NONE_LOADED if good else said + (MAC_ASKS if nearby(url) else ""))
         if model not in models:
             if len(models) > 1:
                 return self._say(CHOOSE, "Choose the model, then press the button again.", models)

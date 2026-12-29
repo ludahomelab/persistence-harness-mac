@@ -75,6 +75,9 @@ def information(version: str) -> dict:
         "LSArchitecturePriority": [platform.machine()],
         "LSUIElement": True,  # (it lives in the menu bar, not in the Dock)
         "NSHighResolutionCapable": True,
+        # (macOS 15 and later ask the owner before a program may speak to a computer nearby)
+        "NSLocalNetworkUsageDescription": "It speaks to the model that runs on another computer in your network. "
+        "Without this, only a model on the internet can be reached.",
     }
 
 

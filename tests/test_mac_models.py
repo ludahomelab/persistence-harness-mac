@@ -73,6 +73,14 @@ class Servers(unittest.TestCase):
             self.assertEqual(local_server.models(url, KEY), [{"id": "m"}])
         self.assertEqual(len(server.heard), 1)
 
+    def test_a_mac_says_that_macos_may_have_asked(self):
+        from app import servers
+
+        for system, url, said in (("darwin", "http://192.168.1.20:8080/v1", True), ("darwin", "http://127.0.0.1:8080/v1", False),
+                                  ("darwin", "https://models.example.com/v1", False), ("linux", "http://192.168.1.20:8080/v1", False)):  # fmt: skip
+            with mock.patch("sys.platform", system):
+                self.assertEqual(servers.nearby(url), said, (system, url))
+
     def test_where_a_server_may_be(self):
         for url in ("http://192.168.1.20:8080/v1", "http://10.0.0.7:1234/v1", "https://models.example.com/v1"):
             self.assertTrue(local_server.origin(url))

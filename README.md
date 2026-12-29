@@ -42,7 +42,8 @@ within one system. It is weaker than a machine of its own, so the VM is the seco
 2. Double-click **Install Persistence Harness**. A Terminal window shows what it does. It asks for your
    password at most twice: to install Python from python.org, and to make the AI's account.
 3. The page opens in your browser, and an icon appears in the menu bar. Add a model under
-   **Run Management**, **Models**, then make a run.
+   **Run Management**, **Models**, then make a run. For a model in your network macOS asks once whether the program may find
+   devices there. It has to be allowed.
 
 From then on it is **Persistence Harness** in Applications. Install again to repair it or after a newer
 version was loaded. Runs and settings stay.

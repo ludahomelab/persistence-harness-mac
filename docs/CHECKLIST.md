@@ -52,7 +52,8 @@ own, but that is a wall within one system, so the best protection is that there 
 12. **Double-click Persistence Harness** in Applications. *You see:* its icon in the menu bar within a minute, and
     its page in the browser. No Terminal window.
 13. **Run Management**, **Models**, **Add by address**. Type the server's address with its number, such as
-    `http://192.168.1.20:8080/v1`, and its key if it has one. Click **Test and add**.
+    `http://192.168.1.20:8080/v1`, and its key if it has one. Click **Test and add**. macOS asks once whether Persistence
+    Harness may find devices on your local network: **Allow**, then click **Test and add** again if the first try failed.
     *You see:* the name of the model in the list, with the size of its context. A red line says what is wrong
     if not. A model of a company costs money and is a separate button; this checklist does not use it.
 

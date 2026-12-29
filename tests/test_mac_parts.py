@@ -232,6 +232,23 @@ class CheckpointOnAMac(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir="/var/tmp") as folder, mock.patch.object(tempfile, "tempdir", folder):
             self.assertEqual(checkpoint._scratch("/Users/Shared/made-up/life", None), Path(folder).resolve())
 
+    def test_the_home_folder_of_the_ai_is_left_out(self):
+        """Its links and the socket of its browser stopped every checkpoint, and going back removed its newer files."""
+        from scripts import checkpoint
+
+        with tempfile.TemporaryDirectory(dir="/private/tmp") as folder:
+            life = Path(folder)
+            home = life / "sandbox" / "workspace" / "home"
+            home.mkdir(parents=True)
+            (life / "life.toml").write_text("")
+            (home / "a file").write_text("made by the AI")
+            (home / "a link").symlink_to("/usr/bin/true")
+            with socket.socket(socket.AF_UNIX) as door:
+                door.bind(str(life / "sandbox" / "s"))
+                files, left_out = checkpoint._walk(life)
+        self.assertEqual(files, ["life.toml"])
+        self.assertEqual([one["path"] for one in left_out], ["sandbox/"])
+
     def test_a_link_that_is_asked_for_is_refused_as_before(self):
         from scripts import checkpoint
 

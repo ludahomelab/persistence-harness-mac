@@ -263,6 +263,8 @@ def run(hidden: bool) -> int:
         @objc.python_method
         def _page(self):
             """The ready page comes to the front; one that is still starting opens as soon as it can."""
+            if self.leaving:  # (its page is gone: a window about that would keep this copy from ending)
+                return None
             self.wants_page = self.phase != READY
             if self.phase in (DOWN, SILENT):
                 self.wants_page = True

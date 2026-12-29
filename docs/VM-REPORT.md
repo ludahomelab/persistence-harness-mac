@@ -5,11 +5,11 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. Now by hand: the browser in the Live view, the pages, the menu.
+- **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. Next: menu, notice, scripts, light mode.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
-## For Duet: two faults of the program, found and repaired here
+## For Duet: four faults of the program, found and repaired here
 
 1. **No checkpoint could be made on a Mac, and no used run could be left for another one.** `_scratch()` in `scripts/checkpoint.py` takes the
    system's temporary folder. macOS names it `/var/folders/...`, and `/var` is a link to `/private/var`. `_ordinary()` refuses links, so
@@ -20,7 +20,19 @@ The repository is public: no names, addresses, keys or passwords here.
    service." Its timer gave macOS an answer where none is wanted (`did not return None, expecting void return value`).
    Repaired in `macos/choose_folder.py`. The test had said `ok`, as it only looks whether the window is open. A picture showed it.
 
-Both have a test in `tests/test_mac_parts.py` that fails without the repair. `tests/mac_vm/app.py` also took the file of a closed program for a
+3. **No checkpoint of a run whose AI has opened its browser**: "Checkpoint storage or verification failed." The browser leaves a socket in
+   `sandbox/workspace/tmp`, and `_walk()` in `scripts/checkpoint.py` refuses special files and links. A link that the AI makes in its home
+   folder is refused by the same rule. Repaired: the folder `sandbox` of a run is left out of a checkpoint, as the page and HOW-TO-MAC
+   already say of the home folder. The notes are in `world/memory` and are still saved. **Please look at this one:** `sandbox` also holds
+   `internet.json` (internet on or off), `bin`, `logs` and `screen`, which now stay as they are when a run goes back.
+   Checked on the page with a made-up run: saved at work, note and home file changed, stopped, loaded. The note went back, a later note was
+   gone, the home folder stayed, and the state before was saved first.
+4. **The app could hang after Quit.** Opened again in the moment in which it closes, the old copy asked for its page, showed "The page could not
+   be opened" and never ended. Until it was killed the app could not be opened. Repaired in `macos/menu.py`: a copy that is closing opens no page.
+   Tried three times, at 0, 0.2 and 1 second after Quit: no hang. In the first two that opening is lost, and the next one works.
+   This one has no automatic test.
+
+Faults 1 to 3 have a test in `tests/test_mac_parts.py`. Those of 1 and 2 were seen to fail without the repair. `tests/mac_vm/app.py` also took the file of a closed program for a
 running one when it ran twice in one folder. That is repaired too.
 
 ## For Duet: a safety check stops some replies here
@@ -92,9 +104,8 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - **Second install: exit 0, no question asked.** "The place for the runs is there already." The 1.3 GB model shows its percentages again,
      but is only checked, not loaded again (its file kept the time of the first install). That could be said more clearly.
 2. **The AI's browser — PASS.** `browser/works` marker present = `159.0.8154.112` (chrome-headless-shell
-   ran as the AI's account in the sandbox). `units.py test_mac_browser` → **OK** (4 tests). Click +
-   picture on a real site (example.com) is validated in Step 4's `works` section and the page Live view
-   in Step 6, to avoid redundant runs. The DECISIONS "shut down outside the sandbox on macOS 15" concern
+   ran as the AI's account in the sandbox). `units.py test_mac_browser` → **OK** (4 tests). By hand with
+   the made-up model: it opened example.com, took two pictures and clicked, and "Live view", "Screen" shows the page with the time of the picture. The DECISIONS "shut down outside the sandbox on macOS 15" concern
    does not apply here: it ran inside the sandbox and works.
 3. **`python -m macos.selftest` — PASS.** All `ok`, "selftest passed". Web filter refuses the VM's own
    IP, 127.0.0.1, private ranges, Tailscale ranges, link-local, multicast, port 25,
@@ -120,11 +131,14 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
 5. **Whole run (`tests/mac_vm/made_up_life.py`) - PASS.** `0 failed`, 26 checks, exit 0, with the made-up model. Start, work, gentle
    stop, start again, emergency stop ("within ten seconds"), the model's server gone and back, an end by force, and no key in any log.
    - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
-6. **The app (`tests/mac_vm/app.py`) - PASS in a fresh folder, with the repairs: `0 failed`, 45 checks, exit 0. By hand: begun.**
+6. **The app (`tests/mac_vm/app.py`) - PASS in a fresh folder, with the repairs: `0 failed`, 45 checks, exit 0. By hand: partly done.**
    - The one failure of the first run was the folder window (fault 2 above). The owner's Enter most likely only closed its error message.
    - Second run: ended early by the fault in the test. Third run: `9 failed`, most of them from fault 1, as an older run was open. Fourth run, with
      both repairs, in the same used folder: `7 failed`. The new run took a model of an earlier test, whose made-up server was gone (`ConnectError`).
      So the test needs a fresh folder. Fifth run, in a fresh one: `0 failed`. The picture shows a whole folder window.
+   - By hand on the page (in the browser of Claude Code, 1280x720): Live view, Run Management with Models, History, Health, Statistics, Settings
+     and Help open and are whole. A message with `@ / \ |` arrived unchanged and was shown as "Read". Stop explains itself and ended the run in
+     under 6 seconds. Save, the list of checkpoints and Load work (with repair 3). The one error in the browser's console is `/api/dictation` with 404.
    - Small: each opening of the app adds one more tab to Safari. The old ones stay and say "Reconnecting...".
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
@@ -133,10 +147,12 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
      pictures are not in the repository, as they show the owner's screen.
 7. Proxmox console screen/input — not started
 8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.
-9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`.
+9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`. With all four repairs, in three parts: 291 tests, `OK`, 2 skipped.
+   Before that, three whole sets ran at once by my mistake. Two passed, one had a failure whose name was lost when I ended it.
    With the repairs, all passed again but one: `test_peer_runs.InRealTime` ran out of time beside the app test. Alone it passed three times of three.
    Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
 10. VM-specific: restart, snapshot/rollback, network loss, long run — not started
-11. Resource use - not measured yet. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
+11. Resource use, measured once with a made-up run at work: the harness's Python and the made-up model server together 1.7 GB, the AI's browser 0.2 GB,
+    Safari 1.2 GB, Claude 1.2 GB. On disk: `.venv` 0.3 GB, the search model 1.2 GB, the AI's browser 0.2 GB. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
     browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.
 12. Remote access (Tailscale), only if owner wants it — not started

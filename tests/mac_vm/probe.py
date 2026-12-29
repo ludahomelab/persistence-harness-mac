@@ -14,7 +14,6 @@ def interrupt(self, why, wait=lessons.END_SECONDS):
         while thread.is_alive() and time.monotonic() - t < 40: time.sleep(.05)
         print(f"gone after {time.monotonic()-t:.2f}s", flush=True)
 cls.interrupt = interrupt
-r = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(["test_training_lessons.OnThePage.test_stopped_and_gone_on_with", "test_training_lessons.OnThePage.test_a_start_ends_it_first"]))
 print("--- neighbours")
 import socket, struct
 sys.stdout.flush()
@@ -25,7 +24,20 @@ with socket.create_server(("127.0.0.1", 0)) as l, socket.create_connection(l.get
     print(len(raw), neighbours.accounts(raw), one.getsockname(), l.getsockname(), os.geteuid())
     print(raw[:24+104+104].hex())
 print(computer.processor(), computer.memory(), computer.drives())
-key = signing.new(); print(len(key), len(signing.sign(key, bytes(32))))
+key = signing.new(); print(len(key))
+import base64, hashlib
+der = signing._der(key); digest = hashlib.sha256(b"x").digest()
+pem = b"-----BEGIN EC PRIVATE KEY-----\n" + base64.encodebytes(der) + b"-----END EC PRIVATE KEY-----\n"
+Path("/tmp/k.der").write_bytes(der); Path("/tmp/k.pem").write_bytes(pem); Path("/tmp/d").write_bytes(digest)
+print(subprocess.run("openssl version; /usr/bin/openssl version", shell=True, capture_output=True, text=True).stdout)
+for words in (["-keyform","DER","-inkey","/tmp/k.der"], ["-inkey","/tmp/k.der","-keyform","DER"], ["-inkey","/tmp/k.pem"], ["-in","/tmp/d","-inkey","/tmp/k.pem"], ["-pkeyopt","digest:sha256","-inkey","/tmp/k.pem"]):
+    d = subprocess.run(["/usr/bin/openssl","pkeyutl","-sign",*words], input=digest, capture_output=True); print("SIGN", words, d.returncode, len(d.stdout), d.stderr[:300])
+def piped(data, *w):
+    r, o = os.pipe(); os.write(o, data); os.close(o)
+    d = subprocess.run(["/usr/bin/openssl","pkeyutl","-sign",*[x.replace("FD", f"/dev/fd/{r}") for x in w]], input=digest, capture_output=True, pass_fds=(r,)); os.close(r); print("PIPED", w, d.returncode, len(d.stdout), d.stderr[:300])
+piped(pem,"-inkey","FD"); piped(der,"-keyform","DER","-inkey","FD"); piped(der,"-inkey","FD","-keyform","DER")
+print(subprocess.run(["/usr/bin/openssl","pkeyutl"], capture_output=True, text=True).stderr[:1500])
+sys.stdout.flush()
 from harness import sandbox_world
 print("--- launchd", sandbox_world.account_problem())
 from types import SimpleNamespace

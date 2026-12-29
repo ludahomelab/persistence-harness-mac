@@ -133,7 +133,7 @@ _SAID = re.compile(r"([ctg]) ([0-9]{1,3})\n")
 # every single program that the AI starts, and it cannot lift one itself.
 LIMITS = {
     "limit_ai_time": "ulimit -t 300",  # (seconds of processor time)
-    "limit_ai_files": "ulimit -f 2097152",  # (blocks of 512 bytes: 1 GB)
+    "limit_ai_files": "ulimit -f 1048576",  # (bash counts in blocks of 1024 bytes: 1 GB)
 }
 
 
@@ -807,7 +807,9 @@ def clean_env(life: Path) -> dict:
     ~/bin and ~/.local/bin, and those of Python packages (pip puts them there, without --user too)."""
     proxy, home = f"http://127.0.0.1:{PROXY_PORT}", guest_home(life)
     return {
-        "PATH": f"{home}/bin:{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        # (the harness's own kind of Python before any other: its packages are found and may be added to)
+        "PATH": f"{home}/bin:{home}/.local/bin:{os.path.dirname(os.path.realpath(sys.executable))}"
+        ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(home),
         "PYTHONUSERBASE": f"{home}/.local",
         "MAMBA_ROOT_PREFIX": f"{home}/.mamba",

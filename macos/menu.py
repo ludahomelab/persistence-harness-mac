@@ -19,7 +19,7 @@ from pathlib import Path
 from harness.sandbox_paths import support
 from vm.private import private_folder
 
-from .back_host import DOWN, NOT_KNOWN, OVER, READY, SILENT, STARTING, BackHost
+from .back_host import DOWN, NOT_KNOWN, OVER, READY, SILENT, STARTING, BackHost, NoAnswer
 
 HERE = Path(__file__).resolve().parents[1]
 NAME = "Persistence Harness"
@@ -120,14 +120,30 @@ def alone(wish: str) -> int:
         print("The program is not open.")
         return 0
     if wish == "stop":
-        good = host.stop_run()
-        print("The run is being stopped." if good else "Not every run could be asked to stop.")
-        return 0 if good else 1
+        return _stopped(host)
     left = host.quit()
     print("Closed." if left is None else f"Still there: {left}")
     if host.note:
         print(host.note)
     return 0 if left is None else 1
+
+
+def _stopped(host: BackHost) -> int:
+    """Asks for the stop and waits until nothing works any more."""
+    if not host.stop_run():
+        print("Not every run could be asked to stop. macos/emergency-stop.sh ends everything at once.")
+        return 1
+    until = time.monotonic() + ASK_SECONDS
+    while time.monotonic() < until:
+        try:
+            if not host.ask("GET", "/host/state?after=0", seconds=10).get("working"):
+                print("Stopped. The program and its page are still open.")
+                return 0
+        except NoAnswer:
+            break
+        time.sleep(0.5)
+    print("It is not known whether the run has stopped. macos/emergency-stop.sh ends everything at once.")
+    return 1
 
 
 # ---- the icon
@@ -348,8 +364,6 @@ def run(hidden: bool) -> int:
             if wish == "open":
                 later(self._page)
                 return "opened"
-            if wish == "stop":
-                return "asked" if host.stop_run() else "not asked"
             if wish == "state":
                 return line_of(self.phase, self.state)
             if wish == "quit":
@@ -389,11 +403,11 @@ def main(argv: list[str] | None = None) -> int:
     private_folder(support() / "host")
     wish = next((name for name in ("stop", "quit", "emergency", "state") if getattr(given, name)), "")
     if wish:
-        said = None if wish == "emergency" else tell(wish)
+        said = tell(wish) if wish in ("quit", "state") else None
         if said is None:
             return alone(wish) if wish != "state" else 1
         print(said)
-        return 0 if said in ("asked", "closed") or wish == "state" else 1
+        return 0 if said == "closed" or wish == "state" else 1
     with (support() / "host" / "menu.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

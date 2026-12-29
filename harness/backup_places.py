@@ -14,6 +14,7 @@ import os
 import re
 import secrets
 import shutil
+import sys
 import threading
 from contextlib import suppress
 from dataclasses import dataclass, replace
@@ -243,7 +244,7 @@ def missing(placed: Placed, used: bool = False) -> str:
             return f"it has no {MARK} any more, so whose copies it holds is not known"
         return ""
     drive = placed.folder.drive
-    if not os.path.exists(placed.folder.anchor):
+    if _not_connected(placed.folder) or not os.path.exists(placed.folder.anchor):
         return f"the drive {drive} is not there"
     if placed.made or used:
         return f"it is not there any more (is another drive now {drive}?)"
@@ -257,6 +258,16 @@ def same_drive(one: Path, other: Path) -> bool | None:
         return _nearest(one).stat().st_dev == _nearest(other).stat().st_dev
     except OSError:
         return None
+
+
+def _not_connected(path: Path) -> str:
+    """On a Mac every other drive is a folder in /Volumes. One that is not connected must not be
+    made there as an ordinary folder on the Mac's own disk. Its name, or nothing."""
+    parts = path.parts
+    if sys.platform != "darwin" or parts[1:2] != ("Volumes",) or len(parts) < 3:
+        return ""
+    volume = Path(*parts[:3])
+    return "" if volume.is_symlink() or os.path.ismount(volume) else parts[2]
 
 
 def _nearest(path: Path) -> Path:
@@ -281,12 +292,14 @@ def problems(folder: str, *, apart: tuple[Path, ...] = (), home: Path | None = N
     """Why copies cannot be kept in this folder, or nothing. `apart`: folders it may not touch.
     `home`: as in `_parts`."""
     path = Path(folder)
-    if not place._PATH.fullmatch(folder):
-        like = "a drive of this PC, like E:\\Copies" if os.name == "nt" else "this machine, like /srv/copies"
+    if not place._full_path(folder):
+        like = "a drive of this PC, like E:\\Copies" if os.name == "nt" else "this Mac, like /Volumes/Copies"
         return [f"Give a full path on {like}."]
     inside = any(path.is_relative_to(part) for part in _parts(home))
     if inside or any(path.is_relative_to(p) or p.is_relative_to(path) for p in apart):
         return ["This folder belongs to the program itself. Choose another one."]
+    if missing := _not_connected(path):
+        return [f"The drive {missing} is not connected to this Mac."]
     if _drive_type(path.anchor) not in (_FIXED, _REMOVABLE):
         return [f"The drive {path.drive} is not there, or it is not a drive of this PC."]
     there = _nearest(path)

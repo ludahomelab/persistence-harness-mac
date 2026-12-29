@@ -113,7 +113,7 @@ def lost(parents: list[Path]) -> list[Lost]:
     for folder in (one for parent in parents for one in _inside(parent)):
         with suppress(OSError, ValueError, KeyError, TypeError, RecursionError, LifeError):
             named = _small(folder / backup.LIFE_MARK).decode().strip()
-            if not place._PATH.fullmatch(named):
+            if not place._full_path(named):
                 continue
             data = Path(named)
             copies, _ = backup.kept_copies(folder, _ENTRIES)
@@ -229,10 +229,16 @@ def _no_machine(run: Lost, machine: RunMachine | None) -> str:
     )
 
 
+def sandboxed(stage: Path) -> bool:
+    return tomllib.loads((stage / LIFE_FILE).read_text("utf-8")).get("world") == "sandbox"
+
+
 def _for_machine(stage: Path, db: Path, key: str, choice: bytes | None) -> tuple[list[str], str]:
     """What is only in a run with a machine. Its memory is read from the machine, never from the
     folder on this PC that the check has just put it into. (Memory files left out; how its internet
-    stands, `choice` being what the copy says of it.)"""
+    stands, `choice` being what the copy says of it.) On a Mac that folder is where it works."""
+    if sandboxed(stage):
+        return [], internet_switch.brought_back(stage, choice)
     left_out = memory_return.lay_ready(db, backup._memory_of(db), stage / "data", key)
     shutil.rmtree(stage / "world")
     (stage / "world").mkdir()

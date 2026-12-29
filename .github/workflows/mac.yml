@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [macos-15-intel, macos-26-intel, macos-26]
-        what: [run, parts]
+        what: [run, app, parts]
     name: ${{ matrix.os }} ${{ matrix.what }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -63,6 +63,15 @@ jobs:
       - name: The tests of the parts
         if: matrix.what == 'parts'
         run: .venv/bin/python -B tests/mac_vm/units.py
+      - name: The app, its icon and its page
+        if: matrix.what == 'app'
+        run: .venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/run "$RUNNER_TEMP/pictures"
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.what == 'app'
+        with:
+          name: pictures-${{ matrix.os }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 5
       - name: What the programs wrote
         if: failure()
         run: |

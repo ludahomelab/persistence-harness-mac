@@ -1,6 +1,7 @@
-"""A whole run on this Mac with a made-up model, through macos/*.sh: start, work, gentle stop, start
-again, emergency stop, start again, and the end of the harness by force. Not part of the automatic
-tests: it needs the AI's account (macos/setup-sandbox.sh) and takes about a minute.
+"""A whole run on this Mac with a made-up model, without the page: start, work, gentle stop, start
+again, emergency stop, start again, the model's server away for a while, and the end of the harness by
+force. It needs the AI's account and the parts (macos/install.sh --parts-only), and a few minutes. The
+page and the app have a test of their own (app.py).
 
     python tests/mac_vm/made_up_life.py <empty or own test folder>
 
@@ -57,15 +58,27 @@ def main() -> int:
         threading.Thread(target=one.serve_forever, daemon=True).start()
 
     answering(server)
-    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_PORT": "8799",
-           "PERSISTENCE_BASE_URL": f"http://{here}:{port}/v1"}  # fmt: skip
+    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_LIFE": str(life),
+           "PERSISTENCE_BASE_URL": f"http://{here}:{port}/v1", "HARNESS_MODEL_API_KEY": KEY}  # fmt: skip
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
 
-    def script(name: str, **more: str) -> subprocess.CompletedProcess:
+    def run(*command, seconds: int = 300) -> subprocess.CompletedProcess:
         return subprocess.run(
-            [str(ROOT / "macos" / name)], env={**env, **more}, text=True, stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300,
+            [str(word) for word in command], cwd=ROOT, env=env, text=True, stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=seconds,
         )  # fmt: skip
+
+    def python(*words) -> subprocess.CompletedProcess:
+        return run(sys.executable, "-m", *words)
+
+    def start() -> bool:
+        with (folder / "logs" / "start.log").open("ab") as log:
+            subprocess.Popen([sys.executable, "-m", "macos.start", "--life", str(life)], cwd=ROOT, env=env,
+                             stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # fmt: skip
+        return wait(works, 90)
+
+    def emergency() -> subprocess.CompletedProcess:
+        return run(ROOT / "macos" / "emergency-stop.sh")
 
     def steps(*new: dict) -> None:
         with mind.lock:
@@ -83,19 +96,24 @@ def main() -> int:
     def quiet() -> bool:
         return not works() and not sandbox_world.programs() and not sandbox_world._proxies()
 
-    done = script("install.sh", HARNESS_MODEL_API_KEY=KEY)
-    check("install", done.returncode == 0, done.stdout)
+    (folder / "logs").mkdir(exist_ok=True)
+    (folder / "place.txt").write_text(f"machine=\nssh port=\nengine=\nmodel=\nembedding={folder}/embedding\nruns={folder}\n")
+    life.mkdir(exist_ok=True)
     settings = life / "life.toml"
+    done = python("harness.run", "--life", life, "--new")
+    check("a new run", settings.is_file(), done.stdout)
+    done = python("macos.local_server", "prepare", settings)
+    check("its model, by its address in the network", done.returncode == 0 and "context 65536" in done.stdout, done.stdout)
     try:
         steps(
             shell("id -un; echo kept > /memory/a.txt; echo made > /tmp/b.txt; cat /memory/a.txt /tmp/b.txt"),
             {"tool": "notes_add", "input": {"text": "A note of the test.", "source": "saw"}},
             shell("nohup sleep 300 >/dev/null 2>&1 & echo in the background"),
-            shell("curl -sm9 -o /dev/null -w '%{http_code}' https://example.com; curl -sm3 --noproxy '*' http://127.0.0.1:8799/ || echo no page; curl -sm9 http://127.0.0.1:8799/"),
+            shell("curl -sm9 -o /dev/null -w '%{http_code}' https://example.com; "
+                  f"curl -sm3 --noproxy '*' http://127.0.0.1:{port}/ || echo no page; curl -sm9 http://127.0.0.1:{port}/"),
             shell("sleep 0.5; echo last"),
         )
-        done = script("start.sh")
-        check("start", done.returncode == 0, done.stdout)
+        check("start", start())
         check("the model works", wait(lambda: mind.at > 5), mind.log)
         said = answers()
         check("commands run as the AI's account", "persistence-sandbox" in said, said[-3000:])
@@ -103,18 +121,18 @@ def main() -> int:
         check("its note is kept", "A note of the test." in "".join(p.read_text() for p in (life / "world").rglob("always-loaded.md")))
         check("internet, and not the page", "200no page\n" in said and "not allowed: 127.0.0.1" in said, said[-3000:])
         check("a background program goes on", bool(sandbox_world.programs()))
-        check("a second start changes nothing", "running already" in script("start.sh").stdout)
-        done = script("stop.sh")
+        check("a second start changes nothing", python("macos.start", "--life", life).returncode != 0 and works())
+        done = python("harness.owner", "--life", life, "stop", "--with-machine")
         check("gentle stop", done.returncode == 0 and "Nothing of the model's is active" in done.stdout, done.stdout)
         check("nothing is left", quiet(), sandbox_world.programs())
 
         steps(shell("cat /memory/a.txt; echo again"), shell("sleep 200", 250))
-        check("start again", script("start.sh").returncode == 0)
+        check("start again", start())
         wait(lambda: mind.at >= 2, 90)
         check("the notes and files are still there", "> kept\n> again" in answers(), answers()[-2000:])
         check("a long command runs", wait(lambda: bool(sandbox_world.programs())))
         began = time.monotonic()
-        done = script("emergency-stop.sh")
+        done = emergency()
         check("emergency stop", done.returncode == 0 and "as checked" in done.stdout, done.stdout)
         check("within ten seconds", time.monotonic() - began < 10, time.monotonic() - began)
         check("nothing is left", quiet(), sandbox_world.programs())
@@ -122,8 +140,7 @@ def main() -> int:
         steps(shell("echo third"), shell(f"curl -sm4 --noproxy '*' http://{here}:{port}/v1/models || echo not directly; "
                                          f"curl -sm9 http://{here}:{port}/v1/models"), shell("sleep 3"),
               shell("echo after the pause"), shell("sleep 200", 250))  # fmt: skip
-        done = script("start.sh")
-        check("start after an emergency stop", done.returncode == 0, done.stdout)
+        check("start after an emergency stop", start())
         check("the model works again", wait(lambda: "> third" in answers(), 90), answers()[-2000:])
         check("the AI's own commands do not reach the model's server",
               wait(lambda: "not directly" in answers() and f"not allowed: {here}" in answers()), answers()[-2000:])  # fmt: skip
@@ -146,8 +163,7 @@ def main() -> int:
         check("the key is in no log or setting", not [p for p in texts if KEY.encode() in p.read_bytes()])
         check("the settings name no key", KEY not in settings.read_text())
     finally:
-        done = script("emergency-stop.sh")
-        script("stop.sh")
+        done = emergency()
         server.shutdown()
     check("the end", quiet())
     print(f"{len(FAILED)} failed")

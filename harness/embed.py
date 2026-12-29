@@ -132,7 +132,7 @@ class FastEmbedder:
             if sys.platform == "darwin":
                 raise EmbedderMissing(
                     f"The model that searches the archive is not in {cache_dir}, and a run never downloads it. "
-                    f"To put it there, run the installer again in the VM's console: sudo ./install.sh "
+                    f"To put it there, open “Install Persistence Harness” again, in the folder you installed from "
                     f"({type(e).__name__}: {e})") from None
             raise EmbedderMissing(
                 f"The embedding model {model} is not in {cache_dir} (embed_cache_dir), and a "

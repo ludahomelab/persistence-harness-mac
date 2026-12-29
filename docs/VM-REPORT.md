@@ -100,8 +100,8 @@ Boot arguments (`nvram boot-args`): `keepsyms=1 debug=0x100 revblock=pci`. No wo
 
 - A window "Install Command Line Developer Tools" was still open and failed when the owner agreed to it ("could not find on Apple's servers"). It was
   older than the install at 02:25, so it was left over from the first `git`. The tools are whole: git 2.39.5, 16.4.
-- For the tests the owner switched off the lock screen and the sleep of the display, and switched on automatic login, and Claude as a login item. **To be
-  taken back at the end**, if the owner wants, with the rights for System Events and Accessibility.
+- For the tests the owner switched off the lock screen and the sleep of the display, and switched on automatic login, and Claude as a login item. The owner
+  decided that all this stays on, with the rights for System Events and Accessibility. It is not to be taken back at the end.
 
 ## Steps (handover "The work, riskiest first")
 

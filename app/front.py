@@ -39,6 +39,7 @@ from ctypes import wintypes
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from urllib.parse import parse_qs, urlsplit
 
 from app import howto
@@ -256,7 +257,9 @@ class Front(ThreadingHTTPServer):
 
         if sys.platform == "win32":
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
-        super().server_bind()
+        # (not HTTPServer's: it asks for this computer's name, which can take many seconds on a Mac)
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
 
 

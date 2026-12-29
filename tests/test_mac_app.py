@@ -70,6 +70,7 @@ class WhoConnects(unittest.TestCase):
 HOST = '''
 import json, os, sys, time
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from socketserver import TCPServer
 from pathlib import Path
 data = Path(sys.argv[1])
 (data / "seen").open("a").write(os.environ.get("APP_PAGE_KEYS", "") + chr(10))
@@ -90,7 +91,10 @@ class Answers(BaseHTTPRequestHandler):
             self.say({"gone": True, "still": [], "note": "a note"}); server.ends = True
         else:
             self.say({"ticket": "t" * 43, "accepted": True})
-server = HTTPServer(("127.0.0.1", 0), Answers); server.ends = False
+class Quick(HTTPServer):
+    def server_bind(self):  # (HTTPServer's own asks for the name of the Mac, which can take many seconds)
+        TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address
+server = Quick(("127.0.0.1", 0), Answers); server.ends = False
 file = data / "host" / "host.json"
 file.write_text(json.dumps({"pid": os.getpid(), "created": 1, "address": f"http://127.0.0.1:{server.server_port}", "key": "k"}))
 while not server.ends:

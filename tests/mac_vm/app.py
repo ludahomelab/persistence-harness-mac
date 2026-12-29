@@ -25,6 +25,7 @@ import model_server  # noqa: E402
 from page import Page  # noqa: E402
 
 from harness import sandbox_world  # noqa: E402
+from macos import notice  # noqa: E402
 
 FAILED = []
 
@@ -86,6 +87,7 @@ def main() -> int:
         return 1
     app = Path(done.stdout.split("Installed: ")[1].splitlines()[0])
     check("its app is there, with a picture", (app / "Contents" / "Resources" / "icon.icns").is_file(), app)
+    check("and it can send macOS's notices", (app / notice.INSIDE).is_dir())
     check("once more changes nothing", tell(ROOT / "macos" / "install.sh", "--no-open").returncode == 0)
 
     began = time.monotonic()

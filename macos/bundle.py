@@ -17,6 +17,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from . import notice
+
 HERE = Path(__file__).resolve().parents[1]
 NAME = "Persistence Harness"
 ID = "local.persistence-harness.app"
@@ -118,6 +120,11 @@ def make(support: str = "") -> Path:
         print(f"The app has no picture of its own ({error}). It works all the same.", file=sys.stderr)
     for path in (new, *new.rglob("*")):
         path.chmod(0o755 if path.is_dir() or path == start else 0o644)
+    try:
+        notice.make(new / notice.INSIDE, inside / "Resources" / "icon.icns")
+    except (OSError, ValueError, subprocess.SubprocessError) as error:
+        shutil.rmtree(new / notice.INSIDE, ignore_errors=True)
+        print(f"macOS's own notices will not be shown ({error}). The icon and the page say the same.", file=sys.stderr)
     if app.exists():
         shutil.rmtree(app)
     new.rename(app)

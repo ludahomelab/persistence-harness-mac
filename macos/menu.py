@@ -19,6 +19,7 @@ from pathlib import Path
 from harness.sandbox_paths import support
 from vm.private import private_folder
 
+from . import bundle, notice
 from .back_host import DOWN, NOT_KNOWN, OVER, READY, SILENT, STARTING, BackHost, NoAnswer
 
 HERE = Path(__file__).resolve().parents[1]
@@ -228,10 +229,11 @@ def run(hidden: bool) -> int:
             if phase == READY:
                 if self.wants_page:
                     self._page()
-                notice = state.get("notice") or {}
-                if notice and notice.get("id") != self.told:
-                    self.told = notice["id"]
-                    self._notify(notice.get("title", NAME), notice.get("text", ""))
+                    self._first_notice()
+                news = state.get("notice") or {}
+                if news and news.get("id") != self.told:
+                    self.told = news["id"]
+                    self._notify(news.get("title", NAME), news.get("text", ""))
             elif phase == DOWN and turned:
                 again = self._ask(
                     f"{NAME} needs attention",
@@ -243,10 +245,16 @@ def run(hidden: bool) -> int:
 
         @objc.python_method
         def _notify(self, title, words):
-            """macOS's own notice. It needs no yes for this app alone, and nothing waits for it."""
-            text = 'on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run'
-            subprocess.Popen(["/usr/bin/osascript", "-e", text, title[:100], words[:300]],
-                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+            """macOS's own notice (macos/notice.py). Nothing waits for it."""
+            notice.show(bundle.place() / notice.INSIDE, title, words)
+
+        @objc.python_method
+        def _first_notice(self):
+            """macOS asks its owner once whether this app may show any. So one is shown while its owner is there."""
+            asked = support() / "host" / "notices-asked"
+            if not asked.exists():
+                asked.touch(0o600)
+                self._notify(NAME, "A notice like this one tells you when a run needs you.")
 
         @objc.python_method
         def _ask(self, title, words, *choices) -> int:

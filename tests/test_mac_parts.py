@@ -3,6 +3,7 @@ on Windows. All data here is made up."""
 
 import asyncio
 import os
+import plistlib
 import re
 import socket
 import subprocess
@@ -24,7 +25,7 @@ if UNIX:
     import egress_proxy
 
     from harness import place, sandbox_paths, sandbox_world
-    from macos import packages
+    from macos import notice, packages
 
 
 @unittest.skipUnless(UNIX, "not on Windows")
@@ -293,6 +294,26 @@ class FilesForTheAI(unittest.TestCase):
             self.assertEqual(guest.check("a", [one], 3), ([], {}))
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class BackupsElsewhere(unittest.TestCase):
+    def test_the_settings_of_a_run_with_an_account_of_its_own_go_with_them(self):
+        """A name was missing here, so no backup was ever made in a folder that the owner had chosen."""
+        from types import SimpleNamespace
+
+        from harness import backup, backup_places, internet_switch
+
+        with tempfile.TemporaryDirectory() as folder:
+            run, elsewhere = Path(folder) / "run", Path(folder) / "elsewhere"
+            internet = internet_switch.choice_file(run)
+            internet.parent.mkdir(parents=True)
+            elsewhere.mkdir()
+            (run / "life.toml").write_text('world = "sandbox"\n')
+            internet.write_text('{"on": false, "id": "' + "0" * 32 + '", "changes": []}')
+            backup.keep_settings(SimpleNamespace(data_dir=run / "data", world="sandbox"), backup_places.Placed(elsewhere, "A run"))
+            kept = {p.name for p in (elsewhere / backup.SETTINGS_FOLDER).iterdir()}
+            self.assertLessEqual({"life.toml", internet_switch.RECORD}, kept)
+
+
 @unittest.skipUnless(UNIX, "Windows keeps an open file")
 class ThePagesConnections(unittest.TestCase):
     WRITER = (
@@ -372,10 +393,9 @@ class DeletingARun(unittest.TestCase):
 class AppleScripts(unittest.TestCase):
     def test_macos_understands_each_of_them(self):
         """What they say of a fault is thrown away, so a word that macOS keeps for itself was never seen."""
-        menu = (ROOT / "macos" / "menu.py").read_text(encoding="utf-8")
         shell = (ROOT / "macos" / "terminal.sh").read_text(encoding="utf-8")
         scripts = {
-            "notice": re.search(r"text = '(on run .*end run)'", menu)[1].replace("\\n", "\n"),
+            "notice": notice.SCRIPT,
             "window": re.search(r"^on run .*?^end run$", shell, re.M | re.S)[0],
         }
         for name, script in scripts.items():
@@ -385,6 +405,17 @@ class AppleScripts(unittest.TestCase):
                     capture_output=True, text=True, check=False,
                 )  # fmt: skip
                 self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_small_app_for_notices_has_a_name_of_its_own(self):
+        """As Script Editor's, macOS showed none and asked nobody."""
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "one" / "A test.app"
+            notice.make(app)
+            about = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+            self.assertEqual((about["CFBundleIdentifier"], about["CFBundleName"]), (notice.ID, notice.NAME))
+            self.assertTrue(os.access(app / "Contents" / "MacOS" / about["CFBundleExecutable"], os.X_OK))
+            done = subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
 
 
 @unittest.skipUnless(MAC, "macOS's own window")

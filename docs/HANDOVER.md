@@ -112,8 +112,8 @@ test where one is possible, and go on.
    Its text should name the model on another computer. Try it refused as well: the page has to say where to allow it. Programs from Terminal or over SSH are
    not asked, but those that another app starts are, which may explain the window during the tests. There should be no other. Write down each one: what it
    says, when it comes, and whether the program works when it is refused. Is the icon in the menu bar visible in light and
-   dark? Does a notice of macOS appear when something needs the owner (it goes through `osascript`, and the page shows it
-   too)? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
+   dark? When the app is opened for the first time, macOS asks whether "Persistence Harness" may show notices: allow it. Does a
+   notice appear then, and one when something needs the owner (`macos/notice.py`; the page shows it too)? Does a click on it bring the page? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
 7. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
 8. **The Models page and the page for another AI.** `.venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/app`.

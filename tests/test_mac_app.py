@@ -262,6 +262,12 @@ class TheApp(unittest.TestCase):
         bundle.remove()
         self.assertFalse(app.exists())
 
+    def test_a_mac_that_makes_no_app_for_notices_has_the_program_all_the_same(self):
+        with mock.patch.object(bundle, "_picture"), mock.patch.object(bundle.notice, "make", side_effect=OSError("no")):
+            app = bundle.make()
+        self.assertFalse((app / bundle.notice.INSIDE).exists())
+        self.assertIsNone(bundle.notice.show(app / bundle.notice.INSIDE, "a", "b"))
+
     def test_something_else_of_that_name_is_left_alone(self):
         (self.folder / f"{bundle.NAME}.app").mkdir()
         with self.assertRaises(OSError):

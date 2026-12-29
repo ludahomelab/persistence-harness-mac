@@ -50,7 +50,8 @@ own, but that is a wall within one system, so the best protection is that there 
 11. **Start the model's server** on the computer that runs it, with the model loaded and a context of 32,768
     tokens or more. It has to listen on your network and not only on its own `127.0.0.1`.
 12. **Double-click Persistence Harness** in Applications. *You see:* its icon in the menu bar within a minute, and
-    its page in the browser. No Terminal window.
+    its page in the browser. No Terminal window. macOS asks whether "Persistence Harness" may show notices: point at that
+    window, click **Options**, then **Allow**. A notice tells you when a run needs you.
 13. **Run Management**, **Models**, **Add by address**. Type the server's address with its number, such as
     `http://192.168.1.20:8080/v1`, and its key if it has one. Click **Test and add**. macOS asks once whether Persistence
     Harness may find devices on your local network: **Allow**, then click **Test and add** again if the first try failed.

@@ -5,7 +5,7 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Step 6 found two faults of the program, both repaired here. All of it runs again now. Then the new `walls.py` of pull request 7.
+- **Current step:** Step 4: all 50 walls of the current file hold. Step 6 runs in a fresh folder, with both repairs and pull request 8. After it: the app by hand.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
@@ -102,6 +102,8 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    Sandbox profile opens exactly one outbound (the filter) and denies the rest.
 4. **Break-out attempts (`tests/mac_vm/walls.py`): the file as it is on `main` PASSES. My own extra tries are NOT finished.**
    - Unchanged file, whole run: `{"held": 48, "broken": [], "works": 16, "missing": []}`, exit 0.
+   - **The file of pull request 7: `{"held": 50, "broken": [], "works": 16, "missing": []}`, exit 0.** Both new tries held: "take over a program of
+     its own account that is outside the sandbox, or one of the owner's" and "a program that signs itself Apple's rights".
    - 12 extra tries were run once. They are not committed, because some of the checks are not good enough yet:
      - Refused, as the output shows: changing the browser's marker, writing a sudo rule, `newgrp` and `su`, the owner's
        Mail and Messages folders, the gateway's port 8006, DNS and proxy settings, another program's memory,
@@ -120,8 +122,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
 6. **The app (`tests/mac_vm/app.py`) - first run: `1 failed`, running again. By hand: not done yet.**
    - The one failure of the first run was the folder window (fault 2 above). The owner's Enter most likely only closed its error message.
-   - Second run: ended early by the fault in the test. Third run: `9 failed`, most of them from fault 1, as an older run was open. A run with
-     both repairs is under way.
+   - Second run: ended early by the fault in the test. Third run: `9 failed`, most of them from fault 1, as an older run was open. Fourth run, with
+     both repairs, in the same used folder: `7 failed`. The new run took a model of an earlier test, whose made-up server was gone (`ConnectError`).
+     So the test needs a fresh folder. It runs in one now.
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
      Pictures 1 and 2 were taken before that and show only the empty background.
@@ -130,7 +133,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
 7. Proxmox console screen/input — not started
 8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.
 9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`.
+   With the repairs, all passed again but one: `test_peer_runs.InRealTime` ran out of time beside the app test. Alone it passed three times of three.
    Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
 10. VM-specific: restart, snapshot/rollback, network loss, long run — not started
-11. Resource use — not started
+11. Resource use - not measured yet. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
+    browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.
 12. Remote access (Tailscale), only if owner wants it — not started

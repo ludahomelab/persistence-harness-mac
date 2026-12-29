@@ -35,6 +35,8 @@ asked on the way; this is the place to disagree with one.
   from python.org. It is checked by its sum before it is opened.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
+- **Every part is there ready made for Sonoma on Intel.** PyPI was asked for exactly that on December 29, 2026, with the
+  versions in use. The newest demand is numpy's: macOS 14.
 
 ## The AI's freedom inside the VM
 

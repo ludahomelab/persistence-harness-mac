@@ -50,6 +50,7 @@ def main() -> int:
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
     from harness import sandbox_world
     from harness.sandbox_paths import USER, internet_file, owners
+    from harness.world.shell import CommandUnconfirmed
 
     if problem := sandbox_world.account_problem():
         print(problem)

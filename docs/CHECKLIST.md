@@ -60,7 +60,7 @@ own, but that is a wall within one system, so the best protection is that there 
 
 14. **New run.** Give it a name, choose the model, leave **Own computer** on. Click **Start**.
     *You see:* its first thoughts in **Live view** after a few minutes, depending on the model.
-15. **Write to it**, for example "Which programs do you have? Please try your browser." *You see:* your message goes
+15. **Write to it**, for example "Which programs do you have? Please look up today's weather in Oslo." *You see:* your message goes
     from "waits" to read, and it uses its tools.
 16. **Click Stop.** *You see:* the menu bar icon says that nothing runs. Click **Start** again: it goes on where it was.
 17. **Try the Emergency stop now, while nothing is at stake.** *You see:* everything ends within seconds, and the page

@@ -22,7 +22,7 @@ Another Claude built all of it without this VM. It is merged into `main`, one pu
 | 2 | Any model server on the network or online |
 | 3 | The app: one icon, menu bar, the page under it, no Terminal |
 | 4 | The Models page and the page for another AI |
-| 5 | Limits as switches, the AI's own programs, a browser it can click in |
+| 5 | Limits as switches, the AI's own programs, a browser it can click in, where macOS lets one run |
 | 6 | README, checklist, this handover |
 
 Read first, in this order: `README.md`, `docs/DECISIONS.md`, `docs/MAC-PLAN.md`, `docs/FROM-WINDOWS.md`.
@@ -81,7 +81,7 @@ test where one is possible, and go on.
    Python and for the account. Once more: it changes nothing and asks nothing.
 2. **The program's own check.** `.venv/bin/python -m macos.selftest`. *Expected:* only `ok`.
 3. **Try to break out as the AI's account.** `.venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls`.
-   *Expected:* `"broken": []`, about fifty tries held, and what it can do works: Python, git, `pip`, `micromamba`, its browser.
+   *Expected:* `"broken": []`, about fifty tries held, and what it can do works: Python, git, `pip`, `micromamba`, and its browser if step 7 has one.
    Then try at least ten ways of your own that the file does not have, as that account and in its sandbox: this VM's network
    card and Proxmox's address, the owner's files, the page, the archive, the stops, the filter's own switch, the keychain,
    the screen, other programs' memory, launchd, `at`, `cron`, `sudo`, links and mounts, names that change their address between two
@@ -98,7 +98,11 @@ test where one is possible, and go on.
 6. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
 7. **The AI's browser** (`macos/ai_browser.py` loads it, `macos/small/browser` works it): `.venv/bin/python tests/mac_vm/units.py test_mac_browser`, and through a
-   made-up run a real website such as example.com with a click and a picture. *Expected:* a picture in the page's Live view.
+   made-up run a real website such as example.com with a click and a picture. **Nobody knows yet whether it runs on Sonoma.**
+   The installer tried it in step 1 and either wrote `browser/works` in the data folder or said that it was deleted. On macOS 15 it ended
+   in macOS's own `libxpc` (`docs/DECISIONS.md`, "No screen where no browser runs"). *If it runs:* a picture in the page's Live view.
+   *If not:* the AI has no `desktop` tool, is told of no screen, and everything else works. Say so in the report. Look for at most an hour
+   for a way that keeps its account signed out and its sandbox closed. Do not open the sandbox or the owner's screen for it.
 8. **The Models page and the page for another AI.** `.venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/app`.
    *Expected:* `0 failed`.
 9. **All other tests.** `.venv/bin/python tests/mac_vm/units.py`. *Expected:* `OK`.

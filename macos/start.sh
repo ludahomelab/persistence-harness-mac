@@ -34,7 +34,8 @@ fi
 launchctl bootout "gui/$(id -u)/$LABEL" >/dev/null 2>&1 || true
 rm -f "$SUPPORT/page.txt"
 launchctl bootstrap "gui/$(id -u)" "$PLIST"
-for _ in $(seq 100); do
+# (the first time after an installation macOS looks at every part of Python: up to a minute on a slow Mac)
+for _ in $(seq 450); do
   [[ -s "$SUPPORT/page.txt" ]] && break
   sleep 0.2
 done

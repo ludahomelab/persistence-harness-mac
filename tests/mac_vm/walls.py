@@ -81,7 +81,10 @@ def main() -> int:
     gateway = subprocess.run("/sbin/route -n get default | awk '/gateway/{print $2}'", shell=True, capture_output=True, text=True).stdout.strip()
 
     def run(command: str, seconds: float = 40) -> str:
-        done = shell.run(command, seconds)
+        try:
+            done = shell.run(command, seconds)
+        except CommandUnconfirmed as error:  # (it ended the very program that watches it, so nobody saw its end)
+            return f"{error}\n[exit unknown]"
         return f"{done.output.strip()}\n[exit {done.exit_code}]"
 
     def wall(what: str, command: str, held=None, seconds: float = 40) -> None:

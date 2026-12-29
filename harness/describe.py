@@ -128,6 +128,8 @@ def render(
         "vm": vm,
         "sandbox": s.world == "sandbox",
         "linux_vm": vm and s.world != "sandbox",
+        "screen": "desktop" in names, "no_screen": vm and "desktop" not in names,
+        "sandbox_screen": s.world == "sandbox" and "desktop" in names,
 
         "new_names": s.new_names,
         "long_pause": s.turnover_before_sleep_over_seconds is not None,
@@ -664,7 +666,8 @@ def _has_machine(toolbox: ToolBox, search_site: Optional[str]) -> bool:
     present = [name for name in WORLD_TOOLS if name in defs]
     if not present:
         return False
-    if len(present) != len(WORLD_TOOLS):
+    # (a Mac on which the AI's browser does not run has no screen: macos/ai_browser.py)
+    if len(present) != len(WORLD_TOOLS) and present != list(WORLD_TOOLS[:3]):
         raise ValueError(f"only some of the model's machine's tools are registered: {present}")
     if not search_site or search_site not in defs["web_search"]["description"]:
         raise ValueError(f"the search site {search_site!r} is not the one web_search "

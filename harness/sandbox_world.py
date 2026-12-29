@@ -814,6 +814,8 @@ def clean_env(life: Path) -> dict:
         ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(home),
         "PYTHONUSERBASE": f"{home}/.local",
+        # (Homebrew's Python wants this said. The AI's account can only add to its own home.)
+        "PIP_BREAK_SYSTEM_PACKAGES": "1",
         "MAMBA_ROOT_PREFIX": f"{home}/.mamba",
         "USER": USER,
         "LOGNAME": USER,

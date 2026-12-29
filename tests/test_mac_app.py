@@ -229,6 +229,14 @@ class Signatures(unittest.TestCase):
 
 
 @unittest.skipUnless(UNIX, "not on Windows")
+class HowItIsStarted(unittest.TestCase):
+    def test_never_as_a_program_for_intel_on_apple_silicon(self):
+        for machine, native in (("arm64", True), ("x86_64", False)):
+            with mock.patch.object(bundle.platform, "machine", return_value=machine):
+                self.assertEqual("/usr/bin/arch -arm64" in bundle.script(Path("/p"), ""), native)
+                self.assertEqual(bundle.information("1")["LSArchitecturePriority"], [machine])
+
+
 class TheApp(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

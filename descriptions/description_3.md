@@ -63,8 +63,8 @@ It ends early when {d2_wait_ends}.
 
 [vm] # Your machine
 [linux_vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
-[sandbox] Your machine is a confined workspace on this Mac, with a shell, a browser and a way to the web. It is not a virtual machine, and it has no desktop of its own.
-[sandbox] The screen that {t_desktop} shows and works is one browser window's page, without an address bar: an address typed while no field is chosen is opened. In shell, `browser` works the same page.
+[sandbox] Your machine is a confined workspace on this Mac, with a shell and a way to the web. It is not a virtual machine, and it has no desktop of its own.
+[sandbox_screen] The screen that {t_desktop} shows and works is one browser window's page, without an address bar: an address typed while no field is chosen is opened. In shell, `browser` works the same page.
 [sandbox] You have no administrator rights. You can install programs for yourself in your home: Python packages with pip, and many others with micromamba.
 [vm_mailbox] You, the archive and the mailbox run outside it.
 [vm_no_mailbox] You and the archive run outside it.

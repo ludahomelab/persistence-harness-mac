@@ -86,7 +86,9 @@ class Filter(unittest.TestCase):
         self.assertEqual(logs.parent.parent / egress_proxy.SWITCH_FILE, sandbox_paths.internet_file(life))
 
     def test_a_connection_that_is_cut_off_ends_hard(self):
-        """What was not delivered yet is thrown away, and the other side is told so."""
+        """What was not delivered yet is thrown away, and the other side is told so. On a Mac now and then
+        it is not told: macOS believes a reset only when it fits what has arrived, and else asks back at most
+        so often. It never takes it for an ordinary end, and that is what counts."""
 
         async def go():
             ended, begun = asyncio.get_running_loop().create_future(), asyncio.Event()
@@ -106,9 +108,12 @@ class Filter(unittest.TestCase):
             await begun.wait()  # (macOS takes back a connection that ends before it was let in)
             writer.write(b"x" * 300_000)
             egress_proxy.cut_off(writer)
-            return await asyncio.wait_for(ended, 10)
+            try:
+                return await asyncio.wait_for(ended, 5)
+            except TimeoutError:
+                return "nothing more"
 
-        self.assertEqual(asyncio.run(go()), "reset")
+        self.assertIn(asyncio.run(go()), ("reset", "nothing more") if MAC else ("reset",))
 
     @unittest.skipUnless(MAC, "asks macOS")
     def test_what_the_other_side_has_confirmed(self):
@@ -161,6 +166,17 @@ class Places(unittest.TestCase):
         with mock.patch.dict(os.environ, {place.SUPPORT_VARIABLE: "/x/y"}):
             self.assertEqual(sandbox_paths.support(), Path("/x/y"))
             self.assertEqual(sandbox_paths.owners(), Path("/x/y/owner"))
+
+
+class WhatTheAIIsTold(unittest.TestCase):
+    def test_a_screen_is_only_spoken_of_where_there_is_one(self):
+        """The browser may not run on a Mac. Then the AI has no tool for a screen, and does not hear of one."""
+        for name in ("description_2.md", "description_3.md"):
+            lines = (ROOT / "descriptions" / name).read_text("utf-8").splitlines()
+            for screen in (True, False):
+                there = {"vm": True, "sandbox": True, "linux_vm": False, "screen": screen, "no_screen": not screen, "sandbox_screen": screen}
+                told = " ".join(line for line in lines if (tag := re.match(r"\[(\w+)\] ", line)) and there.get(tag[1]))
+                self.assertEqual("{t_desktop}" in told, screen, name)
 
 
 class ACutRead(unittest.TestCase):

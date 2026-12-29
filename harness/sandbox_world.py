@@ -582,7 +582,8 @@ _READS_ONE = (
 
 def profile_text(life: Path, world_dir: Path) -> str:
     """What sandbox-exec allows the model's programs. It is handed over with each command, so there
-    is no file of it that could be changed. The last rule that fits is the one that counts."""
+    is no file of it that could be changed. The last rule that fits is the one that counts. The name
+    of Chromium is the one under which the parts of the AI's own browser find each other."""
     mine = " ".join(f"(subpath {_text(os.path.realpath(p))})" for p in (workspace(life), world_dir))
     reads = " ".join(f"(subpath {_text(p)})" for p in _READS)
     ones = " ".join(f"(literal {_text(p)})" for p in _READS_ONE)
@@ -600,6 +601,8 @@ def profile_text(life: Path, world_dir: Path) -> str:
 (allow mach-lookup
     (global-name "com.apple.system.opendirectoryd.libinfo")
     (global-name "com.apple.TrustEvaluationAgent"))
+(allow mach-register mach-lookup
+    (global-name-regex #"^org[.]chromium[.]Chromium[.]MachPortRendezvousServer[.][0-9]+$"))
 (allow file-read-metadata)
 (allow file-read* {reads} {ones})
 (allow file-read* {" ".join(f"(literal {_text(p)})" for p in way)})
@@ -814,6 +817,8 @@ def clean_env(life: Path) -> dict:
         ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(home),
         "PYTHONUSERBASE": f"{home}/.local",
+        # (Homebrew's Python wants this said. The AI's account can only add to its own home.)
+        "PIP_BREAK_SYSTEM_PACKAGES": "1",
         "MAMBA_ROOT_PREFIX": f"{home}/.mamba",
         "USER": USER,
         "LOGNAME": USER,

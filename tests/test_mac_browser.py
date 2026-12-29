@@ -65,6 +65,7 @@ class Browser(unittest.TestCase):
         self.assertIn("could not be opened", self.go("open", "http://127.0.0.1:9/", good=False))
 
 
+@unittest.skipIf(sys.platform == "win32", "not on Windows")
 class WhetherItRuns(unittest.TestCase):
     def tried(self, *ends):
         """try_it with a sandbox that is not there: each trial ends in one of these ways."""

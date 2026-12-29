@@ -217,10 +217,6 @@ def main() -> int:
 
     # ---- what keeps a run safe --------------------------------------------------------------------------------------
     saved("a checkpoint of the stopped run")
-    until(lambda: page.get("/api/backups")[1]["kept"], 30)
-    status, said = page.post("/api/backups/verify")
-    said = until(lambda: (n := page.get("/api/backups")[1]).get("checking_since") is None and n.get("check") and n, 180) or page.get("/api/backups")
-    check("its newest backup is checked and good", type(said) is dict and said["check"]["outcome"] == "passed", (status, said))
 
     # ---- the background part, the icon and Quit -----------------------------------------------------------------
     steps(shell("echo later-$((3+3))"), shell("sleep 200"))

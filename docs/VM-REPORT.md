@@ -6,8 +6,9 @@ The repository is public: no names, addresses, keys or passwords here.
 ## Where I am
 
 - **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. The scripts that are double-clicked work too. A run of some hours (step 10) is on.
-- **Waiting for owner?** Yes: the screen of the VM is locked, and only the owner can type the password. What needs the screen waits: the menu,
-  light mode, the notice, the local network window, step 7, and the restarts and snapshots of step 10.
+- **Waiting for owner?** Yes: macOS asks whether "claude" (the command line part) may control the computer. The check of the menu waits for it.
+  Also for the owner: the local network window, step 7, and Shutdown, Start and snapshots in Proxmox. The owner allowed restarts of the VM.
+  They come after the run of some hours.
 - **Last updated:** 2026-12-29.
 
 ## For Duet: six faults of the program, found and repaired here
@@ -35,7 +36,9 @@ The repository is public: no names, addresses, keys or passwords here.
 
 5. **The app has never shown a notice of macOS.** Its AppleScript in `macos/menu.py` begins with `on run given`, and `given` is a word that
    AppleScript keeps for itself: "syntax error ... (-2741)". What it says is thrown away, so nobody saw it. Now `on run argv`: exit 0.
-   That it is seen on the screen is not checked yet.
+   **Still NOT solved: no notice is seen on the screen.** macOS files it under Script Editor, which was never allowed to show any here, and
+   does not ask: "com.apple.ScriptEditor2 needs a valid url to ask permissions, none found", `visibility: []`. So the words in `macos/menu.py`,
+   "It needs no yes for this app alone", are not right on macOS 15.8.5. **To be decided by Duet:** send it as the app itself, or say it in the help.
 6. **The Terminal window never closed by itself** after Install and Emergency stop: the same word in `macos/terminal.sh`. Repaired in the same way.
    Checked by the list of windows: with the old text the window stays, with the new one it closes after about 2 seconds, also with
    the real "Emergency stop". After a fault it stays, as it should. "Install" itself was not double-clicked again.
@@ -95,6 +98,11 @@ Boot arguments (`nvram boot-args`): `keepsyms=1 debug=0x100 revblock=pci`. No wo
 - Repo cloned fresh from `https://github.com/ludahomelab/persistence-harness-mac` at `main` = `a21b304`
   (merge of PR #6). Branch `mac/vm-1` created.
 
+- A window "Install Command Line Developer Tools" was still open and failed when the owner agreed to it ("could not find on Apple's servers"). It was
+  older than the install at 02:25, so it was left over from the first `git`. The tools are whole: git 2.39.5, 16.4.
+- For the tests the owner switched off the lock screen and the sleep of the display, and switched on automatic login, and Claude as a login item. **To be
+  taken back at the end**, if the owner wants, with the rights for System Events and Accessibility.
+
 ## Steps (handover "The work, riskiest first")
 
 Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-test/run` during tests.
@@ -152,7 +160,7 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
      Pictures 1 and 2 were taken before that and show only the empty background.
-   - The icon in the menu bar is visible in dark mode, at work and as a warning sign after a stop. Light mode: not looked at. The
+   - The icon in the menu bar is visible in dark mode, at work and as a warning sign after a stop. In light mode it is clear too (seen at work). The
      pictures are not in the repository, as they show the owner's screen.
 7. Proxmox console screen/input — not started
 8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.

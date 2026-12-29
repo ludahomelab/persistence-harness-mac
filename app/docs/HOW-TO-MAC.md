@@ -468,6 +468,8 @@ and writes.
 It installs programs for itself in its own home folder, without administrator rights: Python packages
 with `pip`, and others with `micromamba`. Its browser is
 a Chrome without a window, which the installer loads for it. You see what it sees in "Live view", "Screen".
+Some versions of macOS do not let such a browser run for an account that is not signed in. The installer
+tries it and says so. The AI then has no screen, and still searches the web and reads pages as text.
 
 There are two limits in "Settings", "Application". Both are off at first.
 

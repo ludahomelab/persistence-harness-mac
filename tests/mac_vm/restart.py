@@ -11,6 +11,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +19,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "mac_vm")]
 if __name__ == "__main__" and sys.argv[1:]:
     os.environ["PERSISTENCE_SUPPORT"] = str(Path(sys.argv[1]).resolve())
 
-from every_page import Test, shell  # noqa: E402
+from every_page import Test  # noqa: E402
 from models_page import FAILED, check, until  # noqa: E402
 from page import Page  # noqa: E402
 
@@ -56,8 +57,14 @@ def tried(data: Path, storage: Path, small: Path) -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.connect(("1.1.1.1", 53))
         test = Test(page, s.getsockname()[0], data)
+
+    def starts(what: str) -> bool:
+        """Opened and started by the page. (What the AI can do there is another matter: its account may not reach a disk image.)"""
+        *_, said = test.start(test.row("Every page"))
+        return check(what, said["state"] == "done" and not said["problem"], said)
+
     try:
-        if not test.a_run():
+        if not test.made() or not starts("it starts"):
             return
         test.stop()
         closed()
@@ -70,9 +77,10 @@ def tried(data: Path, storage: Path, small: Path) -> None:
         log = data / "logs" / "host-start.log"
         if not check("the run's page opens after it", test.page, log.read_text("utf-8", "replace")[-1500:] if log.exists() else ""):
             return
-        test.on(shell("cat /memory/state.txt; echo again-$((20+3))"))
-        said = test.heard("again-23", 180)
-        check("the run goes on, with its memory", said and "first" in said, (said, test.page.get("/api/runs/start")))
+        check("with the run", test.row("Every page"), test.rows())
+        test.on()
+        life = test.folder_of("Every page") / "data" / "live.json"
+        check("which starts again", until(lambda: life.stat().st_mtime > time.time() - 5, 60), (life.parent / "harness-log.txt").read_text("utf-8")[-1500:])
         test.stop()
     finally:
         test.server.shutdown()

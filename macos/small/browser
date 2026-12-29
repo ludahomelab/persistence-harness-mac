@@ -10,10 +10,7 @@ program for its "desktop" tool, and the AI may use it from its shell. (Put into 
 harness/sandbox_world.py, which tells it the address of the web filter as http_proxy.)"""
 
 import base64
-<<<<<<< HEAD
-=======
 import glob
->>>>>>> mac/build-5
 import json
 import os
 import re
@@ -24,16 +21,7 @@ import subprocess
 import sys
 import time
 
-<<<<<<< HEAD
-PROGRAMS = (
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-    "/tmp/chromium",  # (only for the tests on Linux)
-)
-=======
 NAME = "chrome-headless-shell"  # (macos/ai_browser.py loads it)
->>>>>>> mac/build-5
 HOME = os.path.expanduser("~")
 FOLDER = os.path.join(HOME, ".browser")
 PLACE = os.environ.get("TMPDIR", "/tmp")
@@ -87,13 +75,8 @@ class Chrome:
             os.dup2(61, 4)
 
         self.process = subprocess.Popen(
-<<<<<<< HEAD
-            [program, "--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
-             "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", "--password-store=basic",
-=======
             [program, "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
              "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", "--password-store=basic", "--disable-crash-reporter", "--disable-breakpad",
->>>>>>> mac/build-5
              "--use-mock-keychain", f"--user-data-dir={FOLDER}", f"--window-size={WIDE},{HIGH}",
              *([f"--proxy-server={proxy}"] if proxy else []), "about:blank"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -269,23 +252,15 @@ class Chrome:
 
 def keep():
     """The keeper: on its own, until the run ends or it is closed."""
-<<<<<<< HEAD
-    program = next((one for one in PROGRAMS if os.path.isfile(one)), None)
-=======
     found = sorted(glob.glob(os.path.join(os.environ.get("BROWSER_FOLDER", ""), "*", f"{NAME}-*", NAME)))
     program = found[-1] if found else None
->>>>>>> mac/build-5
     door = socket.socket(socket.AF_UNIX)
     door.bind(DOOR)
     door.listen(8)
     chrome = problem = None
     try:
         if program is None:
-<<<<<<< HEAD
-            raise Trouble("no browser is on this machine: the owner has to install Google Chrome")
-=======
             raise Trouble("no browser is on this machine: the owner has to open “Install Persistence Harness” again")
->>>>>>> mac/build-5
         chrome = Chrome(program)
     except (Trouble, OSError) as error:
         problem = str(error)

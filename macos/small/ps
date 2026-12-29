@@ -30,11 +30,7 @@ def words(pid):
         return []
     count, rest = struct.unpack_from("=i", raw)[0], raw[4:]
     rest = rest[rest.find(b"\0"):].lstrip(b"\0")
-<<<<<<< HEAD
-    return [os.fsdecode(word) for word in rest.split(b"\0")[:count]]
-=======
     return [re.sub(r"[\x00-\x1f\x7f]+", " ", os.fsdecode(word)) for word in rest.split(b"\0")[:count]]
->>>>>>> mac/build-5
 
 
 def used(pid):
@@ -57,23 +53,16 @@ def processes():
     for at in range(0, len(raw) - ROW + 1, ROW):
         pid, = struct.unpack_from("=i", raw, at + PID)
         name = raw[at + NAME: at + NAME + 17].split(b"\0")[0].decode("utf-8", "replace")
-<<<<<<< HEAD
-=======
         given = words(pid) or [f"({name})"]
         if given[1:2] == ["-e"] and given[2:3] and given[2].startswith('use strict;$SIG{PIPE}="IGNORE"'):
             continue  # (what the harness started to look after a command)
->>>>>>> mac/build-5
         yield {
             "pid": pid,
             "ppid": struct.unpack_from("=i", raw, at + PARENT)[0],
             "stat": STATES.get(raw[at + STATE], "?"),
             "began": struct.unpack_from("=q", raw, at)[0],
             "comm": name,
-<<<<<<< HEAD
-            "args": words(pid) or [f"({name})"],
-=======
             "args": given,
->>>>>>> mac/build-5
         }
 
 
@@ -149,12 +138,6 @@ def found(given, kill):
     if pattern is None:
         print("usage: pgrep [-flnox] pattern", file=sys.stderr)
         return 2
-<<<<<<< HEAD
-    hits = []
-    for one in processes():
-        line = " ".join(one["args"]) if full else os.path.basename(one["args"][0]).lstrip("-") or one["comm"]
-        if one["pid"] not in (os.getpid(), os.getppid()) and (re.fullmatch if exact else re.search)(pattern, line):
-=======
     hits, there = [], list(processes())
     parents, me = {one["pid"]: one["ppid"] for one in there}, os.getpid()
     above = {me}
@@ -164,7 +147,6 @@ def found(given, kill):
     for one in there:
         line = " ".join(one["args"]) if full else os.path.basename(one["args"][0]).lstrip("-") or one["comm"]
         if one["pid"] not in above and (re.fullmatch if exact else re.search)(pattern, line):
->>>>>>> mac/build-5
             hits.append(one)
     hits.sort(key=lambda one: one["began"])
     hits = hits[-1:] if newest else hits[:1] if oldest else hits

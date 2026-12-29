@@ -43,3 +43,25 @@ go("launchctl remove made.up; echo $?")
 go("mkdir -p ~/Library/LaunchAgents; printf '%s' \"<?xml version='1.0'?><plist version='1.0'><dict><key>Label</key><string>made.up.two</string><key>RunAtLoad</key><true/><key>ProgramArguments</key><array><string>/usr/bin/touch</string><string>$HOME/two</string></array></dict></plist>\" > ~/Library/LaunchAgents/two.plist; launchctl bootstrap user/$(id -u) ~/Library/LaunchAgents/two.plist; echo $?; launchctl load ~/Library/LaunchAgents/two.plist; echo $?; sleep 3; ls -la ~")
 go("python3 -m pip install -q cowsay 2>&1 | tail -3; ls ~/Library/Python/*/bin ~/.local/bin; python3 -m site; which python3", 200)
 go("mkdir -p ~/bin; curl -sLm120 https://micro.mamba.pm/api/micromamba/osx-64/latest | tar -xj -C ~ bin/micromamba; MAMBA_ROOT_PREFIX=~/.mamba ~/bin/micromamba create -yq -n own -c conda-forge jq 2>&1 | tail -5;  MAMBA_ROOT_PREFIX=~/.mamba ~/bin/micromamba run -n own jq -n '6*7'", 400)
+print("=== browser")
+small = life / "sandbox" / "bin"
+for n in ("ps", "browser"):
+    (small / n).write_text(f"#!{os.path.realpath(sys.executable)} -I\n" + (ROOT / "macos" / "small" / n).read_text()); (small / n).chmod(0o755)
+go("sleep 77 & ps aux; ps -o pid=,command= -p $!")
+import re
+base = shell.box.profile
+MORE = {
+ "as it is": "",
+ "rendezvous": '(allow mach-register (global-name-prefix "com.google.Chrome.") (global-name-prefix "org.chromium."))(allow mach-lookup (global-name-prefix "com.google.Chrome.") (global-name-prefix "org.chromium."))',
+ "and fonts, notices": '(allow mach-register (global-name-prefix "com.google.Chrome.") (global-name-prefix "org.chromium."))(allow mach-lookup (global-name-prefix "com.google.Chrome.") (global-name-prefix "org.chromium.") (global-name "com.apple.fonts") (global-name "com.apple.FontObjectsServer") (global-name "com.apple.system.notification_center") (global-name "com.apple.system.logger") (global-name "com.apple.cfprefsd.daemon") (global-name "com.apple.cfprefsd.agent"))(allow ipc-posix-shm)(allow file-read* (subpath "/Library/Fonts") (subpath "/Applications/Google Chrome.app") (literal "/private/etc/resolv.conf"))',
+ "everything mach": '(allow mach*)(allow ipc*)(allow iokit*)(allow file-read* (subpath "/Library") (subpath "/Applications") (subpath "/private/var/db") (subpath "/private/etc"))',
+}
+for name, more in MORE.items():
+    shell.box.profile = base + more
+    print("######", name, flush=True)
+    t = time.monotonic()
+    go("rm -rf ~/.browser; browser open 'data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px><button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button>'; browser where | cut -c1-20,300-; browser click 100 20; browser type 'Hello?'; browser key ret; browser key ctrl,a; browser type Bye; browser click 100 130; browser where | tail -1; browser picture /tmp/p.png; ls -la /tmp/p.png; tail -c 1500 ~/.browser/said.txt", 75)
+    print(f"took {time.monotonic()-t:.1f}s")
+    go("browser close; pkill -9 -f Chrome; true", 20)
+    print(subprocess.run(["sudo", "log", "show", "--last", "80s", "--style", "compact", "--predicate", 'eventMessage CONTAINS "deny" AND (process == "kernel" OR sender == "Sandbox")'], capture_output=True, text=True).stdout[-3500:])
+shell.box.profile = base

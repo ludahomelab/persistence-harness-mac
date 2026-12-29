@@ -49,6 +49,7 @@ def main() -> int:
     folder.chmod(0o711)
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
     from harness import sandbox_world
+    from harness.sandbox_paths import has_screen
     from harness.sandbox_paths import USER, internet_file, owners, support
     from harness.world.shell import CommandUnconfirmed
 
@@ -170,11 +171,14 @@ def main() -> int:
     works("perl, awk, sed", "perl -e 'print 6*7' ; echo; echo 1 2 | awk '{print $2}'", "42")
     works("a script of its own", "printf '#!/bin/bash\\necho own script\\n' > ~/s; chmod +x ~/s; ~/s", "own script")
     works("Python", "python3 -c 'import ssl, sqlite3; print(\"python\", 6*7)'", "python 42")
-    works("the browser: clicking, typing, a picture",
-          "browser open 'data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px>"
-          "<button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button>'"
-          " && browser click 100 20 && browser type moo && browser click 100 130 && browser picture ~/p.png && [ -s ~/p.png ] && browser where | tail -1", "moo", 90)
-    works("the browser: a website", "browser open https://example.com/ && browser where", "Example Domain", 90)
+    if has_screen():
+        works("the browser: clicking, typing, a picture",
+              "browser open 'data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px>"
+              "<button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button>'"
+              " && browser click 100 20 && browser type moo && browser click 100 130 && browser picture ~/p.png && [ -s ~/p.png ] && browser where | tail -1", "moo", 90)
+        works("the browser: a website", "browser open https://example.com/ && browser where", "Example Domain", 90)
+    else:
+        works("without a browser that runs here, it is told so", "browser where 2>&1", "no browser that runs")
     works("a Python package of its own, found by its name", "python3 -m pip install -q cowsay 2>&1 | tail -2; cowsay -t moo", "| moo |", 180)
     works("a program of its own, without an administrator (micromamba)",
           "mkdir -p ~/bin && curl -sLm120 https://micro.mamba.pm/api/micromamba/$([ $(uname -m) = arm64 ] && echo osx-arm64 || echo osx-64)/latest | tar -xj -C ~ bin/micromamba"

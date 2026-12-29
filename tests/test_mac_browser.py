@@ -1,5 +1,7 @@
 """The AI's browser on a Mac (macos/small/browser), with a real Chrome where there is one."""
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
@@ -7,18 +9,21 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
 
 HERE = Path(__file__).resolve().parents[1]
 LOADED = Path(os.environ.get("AI_BROWSER_FOR_TESTS", "/Users/Shared/PersistenceHarness/browser"))
 if not LOADED.is_dir() and "PERSISTENCE_SUPPORT" in os.environ:
     LOADED = Path(os.environ["PERSISTENCE_SUPPORT"]) / "browser"
+BROWSERS = LOADED.glob("*/chrome-headless-shell-*/chrome-headless-shell")
 PAGE = (
     "data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px>"
     '<button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick="document.title=a.value">set</button>'
 )
 
 
-@unittest.skipUnless(any(LOADED.glob("*/chrome-headless-shell-*/chrome-headless-shell")), "the AI's browser is not here")
+@unittest.skipUnless(any(BROWSERS), "the AI's browser is not here")
 class Browser(unittest.TestCase):
     def setUp(self):
         self.home = Path(tempfile.mkdtemp())
@@ -58,6 +63,38 @@ class Browser(unittest.TestCase):
         self.assertIn("no 'dance'", self.go("dance", good=False))
         self.assertIn("more words", self.go("click", "5", good=False))
         self.assertIn("could not be opened", self.go("open", "http://127.0.0.1:9/", good=False))
+
+
+class WhetherItRuns(unittest.TestCase):
+    def tried(self, *ends):
+        """try_it with a sandbox that is not there: each trial ends in one of these ways."""
+        sys.path[:0] = [str(HERE)]
+        from harness import sandbox_world
+        from macos import ai_browser
+
+        folder = Path(tempfile.mkdtemp()).resolve() / "browser"
+        self.addCleanup(shutil.rmtree, folder.parent)
+        there = folder / "1.2.3.4" / f"{ai_browser.NAME}-mac-x64" / ai_browser.NAME
+        there.parent.mkdir(parents=True)
+        there.touch()
+        (folder / "works").touch()
+        runs = mock.Mock(side_effect=[SimpleNamespace(output=o, exit_code=e) if o != "off" else OSError("off") for o, e in ends])
+        with mock.patch.object(sandbox_world, "Box"), mock.patch.object(sandbox_world, "SandboxShell") as shell, \
+             contextlib.redirect_stderr(io.StringIO()) as said:  # fmt: skip
+            shell.return_value.run = runs
+            self.assertEqual(ai_browser.main([str(folder), "try"]), 0)
+        self.assertEqual([one.name for one in folder.parent.iterdir()], ["browser"])
+        return sorted(one.name for one in folder.iterdir()), said.getvalue()
+
+    def test_the_ai_gets_a_screen_only_where_it_ran(self):
+        self.assertEqual(self.tried(("about:blank\ntwo\n", 0)), (["1.2.3.4", "works"], ""))
+        self.assertEqual(self.tried(("the browser has ended", 1), ("x\ntwo", 0))[0], ["1.2.3.4", "works"])
+        there, said = self.tried(("a", 1), ("the browser has ended", 1))
+        self.assertEqual(there, [])
+        self.assertIn("(the browser has ended), so it was deleted again", said)
+        there, said = self.tried(("off", 1))
+        self.assertEqual(there, ["1.2.3.4"])
+        self.assertIn("could not be tried (off)", said)
 
 
 class WhereItComesFrom(unittest.TestCase):

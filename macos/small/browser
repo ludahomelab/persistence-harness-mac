@@ -260,7 +260,7 @@ def keep():
     chrome = problem = None
     try:
         if program is None:
-            raise Trouble("no browser is on this machine: the owner has to open “Install Persistence Harness” again")
+            raise Trouble("this machine has no browser that runs")
         chrome = Chrome(program)
     except (Trouble, OSError) as error:
         problem = str(error)

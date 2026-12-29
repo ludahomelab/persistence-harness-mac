@@ -52,6 +52,11 @@ jobs:
         with:
           path: /Users/Shared/ph-test/run/embedding
           key: search-model-${{ runner.os }}-${{ hashFiles('app/parts.json') }}
+      - name: Whether the AI's browser runs here
+        if: matrix.what != 'app'  # (there the installer does it)
+        run: |
+          .venv/bin/python -m macos.ai_browser "$PERSISTENCE_SUPPORT/browser" try
+          cat "$PERSISTENCE_SUPPORT/browser/works" || echo "no"
       - name: A whole run with a made-up model, installed first
         if: matrix.what == 'run'
         run: |

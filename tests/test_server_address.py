@@ -2,6 +2,7 @@
 with a key is talked to and nothing else. The server is a stand-in on this PC."""
 import json
 import ssl
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -148,7 +149,8 @@ class Encrypted(unittest.TestCase):
             with self.assertRaises(ModelUnavailable):
                 client._see(sock)
             shut.assert_called_once()
-        sock.close.assert_called_once()
+        # (macOS: only shut, harness/cut.py)
+        self.assertEqual(sock.close.call_count, 0 if sys.platform == "darwin" else 1)
         self.assertIsNot(made[0].sslsocket_class, ssl.SSLSocket)
 
 

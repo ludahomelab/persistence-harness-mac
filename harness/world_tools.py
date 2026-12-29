@@ -262,7 +262,7 @@ def account_check(world: World, s: Settings, report: Callable[[str], None] = lam
     Never raises. The differences, or None when there is no such account."""
     shell = world.shell
     own = getattr(shell, "own_user", None)
-    if not own:
+    if not own or s.world != "vm":
         return None
     from .world.account import check, check_command
     try:
@@ -426,6 +426,10 @@ def for_life(s: Settings) -> Optional[World]:
     connects yet. No setting leads to a shell on the host."""
     if s.world == "none":
         return None
+    if s.world == "sandbox":
+        from .sandbox_world import sandbox_world
+
+        return sandbox_world(s)
     problem = s.vm_problem() or s.harness_account_problem()
     if problem:
         raise ValueError(f"the model's machine cannot be reached as set out: {problem}")

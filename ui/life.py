@@ -201,7 +201,7 @@ def start_output(output) -> list[str]:
     return harmless(text.replace("\r\n", "\n")).splitlines()[-START_LINES:]
 
 
-def start_command(script: Path, folder: Path, generation: str | None = None) -> str:
+def start_command(script: Path, folder: Path, generation: str | None = None):
     """The command line that runs `Start the model.cmd` for a life, as Explorer runs a .cmd file:
     cmd /s strips only the outer pair of quotes, so the script's path and the life's folder
     stay quoted whatever they hold (spaces, brackets, &)."""
@@ -211,6 +211,9 @@ def start_command(script: Path, folder: Path, generation: str | None = None) -> 
         if not re.fullmatch(rf"{count}\+(?:-|{count})", generation):
             raise WindowError("The stop counts could not be read, so the model was not started.")
         check = f' --window-generation "{generation}"'
+    if sys.platform != "win32":  # (macos/start.py reads the same counts, in the same order)
+        command = [sys.executable, "-m", "macos.start", "--life", str(folder)]
+        return command + (["--window-generation", generation] if generation is not None else [])
     return f'cmd.exe /d /s /c ""{script}" "{folder}"{check}"'
 
 
@@ -281,6 +284,11 @@ class _Emergency:
         return self.code
 
     def _recover(self):
+        if sys.platform != "win32":
+            command = [sys.executable, "-m", "harness.power", "--life", str(self.folder), "emergency"]
+            with suppress(OSError, ValueError):
+                self.fallback = launch(command)
+            return
         command = [
             "powershell",
             "-NoProfile",
@@ -587,7 +595,13 @@ class Life:
                 raise LifeError(problem)
         self.state = _State(self.db)
         self.screen: Optional[ScreenView] = None
-        if self.mode.live and self.s.world == "vm":
+        if self.mode.live and self.s.world == "sandbox":
+            from harness.sandbox_paths import screen_file
+
+            from .sandbox_screen import SandboxScreen
+
+            self.screen = SandboxScreen(screen_file(Path(self.s.data_dir).parent))
+        elif self.mode.live and self.s.world == "vm":
             run = Path(self.s.vm_qmp_address).parent
 
 

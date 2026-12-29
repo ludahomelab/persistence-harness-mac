@@ -37,7 +37,7 @@ class _WorkerTools(ToolBox):
 
 
 def _shell(shell, runs, cancel):
-    if isinstance(shell, SshShell):
+    if isinstance(shell, SshShell) or hasattr(shell, "tool_cancel"):
         shell = copy(shell)
         shell.ledger = runs
         shell.tool_cancel = cancel
@@ -135,7 +135,9 @@ def attach(h: Harness, world: World | None) -> None:
             toolbox.notes_lock = notes_lock
             if private is not None:
                 register(toolbox, private)
-                if h.carrier is not None:
+                if h.carrier is not None and s.world == "sandbox":
+                    toolbox.guest_files = h.carrier.guest
+                elif h.carrier is not None:
                     toolbox.guest_files = guest_files.of_life(
                         s, private.shell, lambda: cancel.is_set() or not h._worker_allowed()
                     )

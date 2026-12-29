@@ -145,9 +145,15 @@ def build(settings: Settings, model: ModelClient, description: str, *,
         h.post.safe_send = settings.post_safe_send
         h.post.send_files = settings.sends_files
     if settings.takes_files and world is not None and guest_files.supported(world.shell):
+        if settings.world == "sandbox":
+            from .sandbox_files import guest_of
+
+            guest = guest_of(settings)
+        else:
+            guest = guest_files.of_life(settings, world.shell, lambda: not h._worker_allowed())
         h.carrier = Carrier(
             settings,
-            guest_files.of_life(settings, world.shell, lambda: not h._worker_allowed()),
+            guest,
             allowed=h._worker_allowed,
             log=h._log,
             note=h._post_note_now if settings.files_record else lambda entries: None,

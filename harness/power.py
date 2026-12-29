@@ -158,7 +158,7 @@ LIFE_MARK_SECONDS = 3.0
 LIFE_MARK_GIVE_UP_SECONDS = 10.0
 PENDING_MARK = "life-mark-pending.json"
 MACHINE_STOP_SECONDS = 240
-PYTHON_PROGRAMS = ("python.exe", "pythonw.exe", "python", "python3")
+PYTHON_PROGRAMS = ("python.exe", "pythonw.exe", "python", "python3", "Python")
 TUNNEL_MARK = "127.0.0.1:3128:127.0.0.1:"
 
 
@@ -208,8 +208,12 @@ def _who(k32, handle) -> Optional[tuple[int, str]]:
 def identity(pid: int) -> Optional[tuple[int, str]]:
     """A running process's creation time (a number) and program file, or None
     (not running, not to be looked at, or not on Windows)."""
-    if sys.platform != "win32" or not pid:
+    if not pid:
         return None
+    if sys.platform != "win32":
+        from .unix_runtime import identity as unix_identity
+
+        return unix_identity(pid)
     k32 = _kernel32()
     handle = k32.OpenProcess(_QUERY_LIMITED, False, int(pid))
     if not handle:
@@ -248,8 +252,12 @@ def end_process(pid: int, created: Optional[int], programs: Sequence[object],
     both the check and the end, so an id taken over by another process in between
     can never be ended. Returns "ended", "gone" (not running), "not ours", or a
     plain line saying why it could not be ended."""
-    if sys.platform != "win32" or not created:
+    if not created:
         return "not ours"
+    if sys.platform != "win32":
+        from .unix_runtime import end_process as unix_end
+
+        return unix_end(pid, created, programs, wait)
     k32 = _kernel32()
     handle = k32.OpenProcess(_TERMINATE | _QUERY_LIMITED | _SYNCHRONIZE, False, int(pid))
     if not handle:
@@ -1013,6 +1021,8 @@ def _process_rows(names: Sequence[str], where: str = "") -> Optional[list[dict]]
     processes that filter takes), as Windows lists them (ProcessId, ExecutablePath,
     CommandLine); None when they could not be listed (a timeout, an error, output that
     cannot be read): not known, never "none"."""
+    if sys.platform == "darwin":
+        return _mac_rows(names, where)
 
 
     script = (
@@ -1043,6 +1053,22 @@ def _process_rows(names: Sequence[str], where: str = "") -> Optional[list[dict]]
             return None
         return _observed_rows(rows, before) if names else rows
     except (OSError, subprocess.SubprocessError, TypeError, ValueError):
+        return None
+
+
+def _mac_rows(names: Sequence[str], where: str) -> Optional[list[dict]]:
+    from macos import processes
+
+    try:
+        if where:
+            return processes.rows(pid=int(where.removeprefix("ProcessId=")))
+        before = {
+            row["ProcessId"]: who
+            for row in processes.rows(names)
+            if row["ProcessId"] != os.getpid() and (who := identity(row["ProcessId"]))
+        }
+        return _observed_rows(processes.rows(names), before)
+    except (OSError, ValueError):
         return None
 
 
@@ -1887,7 +1913,9 @@ def tcp_listeners() -> dict[int, set[int]]:
 def tcp_sockets() -> list[tuple[str, int, int]]:
     """The same with the address each listens at: (address, port, process)."""
     if sys.platform != "win32":
-        raise OSError("the table of listening ports is read only on Windows")
+        from .unix_runtime import tcp_sockets as unix_sockets
+
+        return unix_sockets()
     import struct
     from ctypes import wintypes
     iphlp = ctypes.WinDLL("iphlpapi")
@@ -1922,8 +1950,14 @@ def tcp_sockets() -> list[tuple[str, int, int]]:
 def processes_named(program: str, parents: bool = False) -> list:
     """The ids of the processes running a program of this file name (as Windows lists
     them); with `parents`, (id, parent's id) pairs. OSError when the list cannot be read."""
+    if sys.platform == "darwin":
+        from macos.processes import named as mac_named
+
+        return mac_named(program, parents)
     if sys.platform != "win32":
-        raise OSError("processes are listed only on Windows")
+        from .unix_runtime import processes_named as unix_named
+
+        return unix_named(program, parents)
     from ctypes import wintypes
 
     class Entry(ctypes.Structure):
@@ -2046,7 +2080,10 @@ def _looked_at(pid: int) -> tuple[Optional[tuple[int, str]], bool]:
     if not pid:
         return None, True
     if sys.platform != "win32":
-        return None, False
+        who = identity(pid)
+        if who is not None:
+            return who, True
+        return None, _unix_ended(int(pid))
     from ctypes import wintypes
     k32 = _kernel32()
     handle = k32.OpenProcess(_QUERY_LIMITED, False, int(pid))
@@ -2061,6 +2098,28 @@ def _looked_at(pid: int) -> tuple[Optional[tuple[int, str]], bool]:
             code.value != _STILL_ACTIVE
     finally:
         k32.CloseHandle(handle)
+
+
+def _unix_ended(pid: int) -> bool:
+    """Whether process pid is known to have ended, off Windows. A process that has ended
+    but is not yet waited for by its parent (a zombie) counts as ended."""
+    if sys.platform == "darwin":
+        try:
+            libproc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+            buf = ctypes.create_string_buffer(4096)
+            ctypes.set_errno(0)
+            if libproc.proc_pidpath(pid, buf, len(buf)) > 0:
+                return False
+            return ctypes.get_errno() == 3
+        except (OSError, AttributeError):
+            return False
+    try:
+        state = Path("/proc/" + str(pid) + "/stat").read_text().rsplit(")", 1)[1].split()[0]
+        return state == "Z"
+    except FileNotFoundError:
+        return True
+    except (OSError, IndexError):
+        return False
 
 
 def _named_once(program: str) -> Callable[[], Optional[set[int]]]:
@@ -2176,6 +2235,8 @@ def _parent_id(pid: int) -> Optional[int]:
 
 def _started_at(created: int) -> str:
     """A process's creation time (Windows' count of 100 ns since 1601), as a local time."""
+    if sys.platform == "darwin":  # (microseconds since 1970: unix_runtime.py)
+        return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(created / 1_000_000))
     return time.strftime("%Y-%m-%d %H:%M:%S",
                          time.localtime(created / 10_000_000 - 11_644_473_600))
 
@@ -2872,19 +2933,26 @@ def run_checks(s: Settings, vm: Optional[VmPaths], before: Before, say: Callable
     if no_life:
         results.append(("the life", False, no_life))
         say(f"check, the life: {no_life}")
-    ok, text = _settled(lambda: check_internet(vm, before, find=find), sleep)
+    see_internet = lambda: check_internet(vm, before, find=find)  # noqa: E731
+    see_machine = lambda: check_machine(vm, before)  # noqa: E731
+    if s.world == "sandbox":
+        from .sandbox_world import check_programs, check_way_out, stop_sandbox
+
+        see_internet, see_machine = check_way_out, check_programs
+    ok, text = _settled(see_internet, sleep)
     if not ok:
         say(f"check, the model's internet: {text}. The proxy step is tried once more.")
         try:
-            again = cut_again(vm, before, find)
+            again = (stop_sandbox()[1] if s.world == "sandbox"
+                     else cut_again(vm, before, find))
         except Exception as e:
             again = f"failed: {type(e).__name__}: {e}"
-        ok, text = _settled(lambda: check_internet(vm, before, find=find), sleep)
+        ok, text = _settled(see_internet, sleep)
         text = f"{text} (after the proxy step was tried once more: {again})"
     results.append(("the model's internet", ok, text))
     say(f"check, the model's internet: {text}")
     for name, check in (("the model", lambda: check_him(s, before)),
-                        ("the model's machine", lambda: check_machine(vm, before))):
+                        ("the model's machine", see_machine)):
         ok, text = _settled(check, sleep)
         results.append((name, ok, text))
         say(f"check, {name}: {text}")
@@ -3152,6 +3220,10 @@ def emergency_stop(s: Settings, vm: Optional[VmPaths] = None, *,
 
 
     step("1. the model's way out", lambda: _cut_for_runner(vm, find))
+    if sys.platform == "darwin":
+        from .sandbox_world import stop_sandbox
+
+        step("1b. the AI's internet and its programs", stop_sandbox)
 
 
     again = [(what, write) for what, write in writes
@@ -3173,6 +3245,8 @@ def emergency_stop(s: Settings, vm: Optional[VmPaths] = None, *,
 
 
     step("3. the model's machine", lambda: _under_lock(s, vm, lambda: freeze_machine(vm)))
+    if sys.platform == "darwin":
+        step("3b. the AI's internet and its programs, once more", stop_sandbox)
 
 
 
@@ -3378,7 +3452,7 @@ def emergency_stop(s: Settings, vm: Optional[VmPaths] = None, *,
     step("5. the record", alert)
     try:
         from . import stopfacts
-        say("\n".join(stopfacts.emergency_lines(checks, vm is not None)))
+        say("\n".join(stopfacts.emergency_lines(checks, vm is not None or s.world == "sandbox")))
     except Exception:
         pass
     say("times: " + "; ".join(f"{name} {t:.2f} s" for name, t in seconds)
@@ -4125,6 +4199,15 @@ def machine_stop(vm: Optional[VmPaths], root: Path, say: Callable[[str], None] =
         found = None
     if found is None or found:
         step("2d. every harness found by its command line", lambda: end_harnesses(found, []))
+    if sys.platform == "darwin":
+        from .sandbox_world import check_programs, check_way_out, stop_sandbox
+
+        step("3b. the AI's internet and its programs", stop_sandbox)
+        for name, check in (("the model's internet", check_way_out),
+                            ("the model's machine", check_programs)):
+            ok, text = _settled(check, sleep)
+            checks.append((name, ok, text))
+            say(f"check, {name}: {text}")
     checks += _stop_unnamed_machines([vm], mark, find, say, sleep)
     if vm is not None:
         ok, text = _settled(lambda: check_internet(vm, before, find=find), sleep)

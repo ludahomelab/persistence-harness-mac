@@ -91,13 +91,16 @@ Either wait ends early when {d2_wait_ends}.
 [watch_floor] Watches end at most one wait in any {watch_floor}.
 
 [vm] # Your machine
-[vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[linux_vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
+[sandbox] Your machine is a confined workspace on this Mac, with a shell, a browser and a way to the web. It is not a virtual machine, and it has no desktop of its own.
 [vm_mailbox] You, the harness, the archive and the mailbox run outside it.
 [vm_no_mailbox] You, the harness and the archive run outside it.
 [vm] shell and {t_desktop} work on it; web_search and {t_read_page} reach the web from it.
 
-[vm] It reaches websites and other services at public IPv4 addresses over TCP, through a proxy at {proxy_address}, which also looks names up.
-[vm] Nothing else leaves it: no UDP, so no DNS, NTP or QUIC of its own; ping is answered only by its own virtual network; port 25 is closed; and nothing on the computer it runs on can be reached, nor the network around that computer, nor that network's own internet address.
+[linux_vm] It reaches websites and other services at public IPv4 addresses over TCP, through a proxy at {proxy_address}, which also looks names up.
+[linux_vm] Nothing else leaves it: no UDP, so no DNS, NTP or QUIC of its own; ping is answered only by its own virtual network; port 25 is closed; and nothing on the computer it runs on can be reached, nor the network around that computer, nor that network's own internet address.
+[sandbox] It reaches websites and other services at public IPv4 addresses over TCP, through a proxy at {proxy_address}, which also looks names up.
+[sandbox] Nothing else leaves it: port 25 is closed, and nothing on this Mac can be reached, nor the network around it, nor that network's own internet address.
 
 [vm] The proxy carries at most:
 [vm] - new connections: {cap_connections_minute} in any minute, {cap_connections_hour} in any hour

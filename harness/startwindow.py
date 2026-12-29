@@ -958,7 +958,8 @@ def _prepare(folder, began, machine_folder, say):
     s = life_settings(folder, for_start=True)
     check_guard_window(s.guard_window_words)
     vm = power.VmPaths.for_life(s)
-    if s.world not in ("none", "vm") or (s.world == "vm") != (vm is not None):
+    allowed = ("none", "vm") if sys.platform == "win32" else ("none", "vm", "sandbox")
+    if s.world not in allowed or (s.world == "vm") != (vm is not None):
         say("The settings of this run could not be checked.")
         return False
     if vm and (
@@ -975,6 +976,12 @@ def _prepare(folder, began, machine_folder, say):
     if refused := startguard.start_refused(folder):
         say(refused)
         return False
+    if s.world == "sandbox":
+        from .sandbox_world import account_problem
+
+        if problem := account_problem():
+            say(problem)
+            return False
     latest = life_settings(folder, for_start=True)
     if latest != s:
         say("The settings of this run changed during the start.")

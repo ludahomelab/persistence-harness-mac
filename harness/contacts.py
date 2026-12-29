@@ -91,6 +91,7 @@ from uuid import uuid4
 
 from .config import Settings
 from .control import host_log, write_alert
+from .sandbox_paths import filter_logs
 from .text import day_bounds, fmt_ts, shown_day, shown_moment, zone_mark
 
 
@@ -154,6 +155,8 @@ class ContactsError(Exception):
 
 def egress_dir(s: Settings) -> Optional[Path]:
     """The model's machine's connection logs (<machine>\\logs\\egress), for a life with one."""
+    if s.world == "sandbox":
+        return filter_logs(s.data_dir.parent)
     if s.world != "vm":
         return None
     return Path(s.vm_qmp_address).parent.parent / "logs" / "egress"

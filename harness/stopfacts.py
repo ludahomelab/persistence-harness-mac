@@ -393,6 +393,24 @@ def from_check(ok: bool, text: str, passed: str, failed_prefix: str, failed: str
     return "unknown", text
 
 
+def _sandbox(s: Settings) -> tuple[Fact, Fact]:
+    """A run on a Mac has no machine of its own but an account of its own (sandbox_world.py): the
+    machine stands for the programs of that account."""
+    from .sandbox_paths import internet_file
+    from .sandbox_world import check_programs, check_way_out
+
+    programs = Fact("the model's machine",
+                    *from_check(*check_programs(), "off", "NOT FROZEN", "running"))
+    way = Fact("the model's internet", *from_check(*check_way_out(), "cut", "NOT CUT", "open"))
+    if way.value == "open":
+        try:
+            if json.loads(internet_file(s.data_dir.parent).read_text(encoding="utf-8")).get("on") is False:
+                way = Fact(way.name, SWITCHED_OFF, f"by you; {way.detail}")
+        except (OSError, ValueError, AttributeError):
+            way = Fact(way.name, "unknown", f"{way.detail}, but its switch could not be read")
+    return programs, way
+
+
 def gather(s: Settings, *, thorough: bool = True, lock: Optional[bool] = None,
            held: Optional[bool] = None,
            ask: Callable[["power.VmPaths"], tuple[Optional[dict], str]] = ask_control_socket,
@@ -411,6 +429,8 @@ def gather(s: Settings, *, thorough: bool = True, lock: Optional[bool] = None,
             return Facts(thinking(s, lock=lock, held=held),
                          Fact("the model's machine", "unknown", "which machine is the model's could not be read"),
                          Fact("the model's internet", "unknown", "which machine is the model's could not be read"))
+    if s.world == "sandbox":
+        return Facts(thinking(s, lock=lock, held=held), *_sandbox(s))
     found = thinking(s, lock=lock, held=held), machine(vm, ask), internet(vm, thorough=thorough)
     if doubt := power.place_doubt(vm):
 

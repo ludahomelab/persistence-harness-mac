@@ -25,7 +25,6 @@ import hashlib
 import json
 import math
 import re
-import socket
 import threading
 import time
 import uuid
@@ -39,6 +38,7 @@ import httpx
 from . import wake
 from .config import Settings
 from .control import host_log
+from .cut import cut
 from .guard import Limits, shown_thought
 from .model import (FOR_MESSAGE, TEXT, THINKING, ModelFatal, ModelReply, ModelUnavailable, Verdict,
                     Watch)
@@ -973,12 +973,7 @@ def _cut(response: Optional[httpx.Response]) -> None:
     if sock is None:
         response.close()
         return
-    for end in (lambda: sock.shutdown(socket.SHUT_RDWR),
-                sock.close):
-        try:
-            end()
-        except OSError:
-            pass
+    cut(sock)
 
 
 def _events(response: httpx.Response,

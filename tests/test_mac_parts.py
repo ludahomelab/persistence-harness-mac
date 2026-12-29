@@ -8,10 +8,14 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
+from contextlib import suppress
 from pathlib import Path
 from unittest import mock
+
+from harness.cut import cut
 
 ROOT = Path(__file__).resolve().parents[1]
 UNIX, MAC = sys.platform != "win32", sys.platform == "darwin"
@@ -155,6 +159,35 @@ class Places(unittest.TestCase):
         with mock.patch.dict(os.environ, {place.SUPPORT_VARIABLE: "/x/y"}):
             self.assertEqual(sandbox_paths.support(), Path("/x/y"))
             self.assertEqual(sandbox_paths.owners(), Path("/x/y/owner"))
+
+
+class ACutRead(unittest.TestCase):
+    """A thread that waits for a server has to end at once when the reply is cut, each time. On macOS
+    it did not always, when the socket was closed right after it was shut."""
+
+    def test_the_thread_that_reads_ends(self):
+        for number in range(300):
+            ours, theirs = socket.socketpair() if number % 2 else self.pair()
+            ours.settimeout(20)
+            ended = threading.Event()
+
+            def read(one=ours, done=ended):
+                with suppress(OSError):
+                    one.recv(10)
+                done.set()
+
+            threading.Thread(target=read, daemon=True).start()
+            if number % 3:
+                time.sleep(0.002)
+            cut(ours)
+            self.assertTrue(ended.wait(5), f"the {number}. one still waits")
+            ours.close()
+            theirs.close()
+
+    def pair(self):
+        with socket.create_server(("127.0.0.1", 0)) as door:
+            ours = socket.create_connection(door.getsockname())
+            return ours, door.accept()[0]
 
 
 @unittest.skipUnless(UNIX, "not on Windows")

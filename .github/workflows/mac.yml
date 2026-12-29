@@ -15,12 +15,15 @@ jobs:
         os: [macos-15-intel]
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 tests/mac_vm/probe.py
+      - run: |
+          set +e; source macos/python.sh; P="$(find_python || true)"; [ -n "$P" ] || { install_python; P="$(find_python)"; }; echo "$P"
+          "$P" -m venv /tmp/v && /tmp/v/bin/pip -q install pyobjc-core==13.1 pyobjc-framework-Cocoa==13.1
+          python3 tests/mac_vm/probe.py
       - uses: actions/upload-artifact@v7
         if: always()
         with:

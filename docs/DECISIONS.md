@@ -56,13 +56,14 @@ asked on the way; this is the place to disagree with one.
   that is signed in. The installer loads the newest one from Google (100 MB) and replaces it at every repair or update.
   Its own inner sandbox is off, because macOS allows none within another. So a website that breaks out of the
   browser is where the AI's commands are, and no further.
-- **No screen where no browser runs.** Whether a browser starts for an account that is not signed in depends on macOS. On a test
-  machine with macOS 26 (Intel) this one started as the AI's account. With macOS 15 (Intel) every version
-  tried (126 to 162) and Firefox ended at once, inside a part of macOS and not of the browser: `_xpc_api_misuse` in `libxpc`, on the thread
-  `WMClientWindowManager`, which speaks with macOS's window manager. The owner's account has no such trouble. macOS 14 is not known yet. So the installer
-  tries the browser once as the AI would use it. Where it does not run, it is deleted again, and the AI has no
-  `desktop` tool and is not told of a screen. Its shell, web search and pages as text do not need it. Signing the AI's account in on the screen
-  would very likely help, and was left out: it would then have a session of its own on the owner's Mac.
+- **One permission more in the sandbox, for the browser alone.** The parts of a Chrome find each other under a name that
+  the first of them registers with macOS, `org.chromium.Chromium.MachPortRendezvousServer.` and a number. The sandbox lets that name through and
+  no other. With it the browser opens pages, clicks and takes pictures on macOS 15 and 26 (Intel). It asks for about thirty things more
+  (the window server, the clipboard, the place on earth, the graphics card), gets none of them, and works.
+- **No screen where the browser does not run.** Whether it starts for an account that is not signed in depends on macOS.
+  Outside the sandbox it did not on macOS 15: macOS's own window manager library ended it, and Firefox as well. Inside, it never
+  reaches that library's service. macOS 14 is not known yet. So the installer tries the browser once as the AI would use it. Where it does
+  not run, it is deleted again, and the AI has no `desktop` tool and is not told of a screen. Its shell, web search and pages as text do not need it.
 - **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
   not allowed in a sandbox, and `setsid` does not exist there.
 - **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,

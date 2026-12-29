@@ -91,7 +91,8 @@ def main() -> int:
     began = time.monotonic()
     tell("/usr/bin/open", app)
     file = data / "host" / "host.json"
-    first = until(lambda: json.loads(file.read_text()), 90)
+    # (a program that was closed leaves its file behind, marked as ended: that one has an old key)
+    first = until(lambda: not (n := json.loads(file.read_text())).get("ended") and n, 90)
     if not check("a double-click starts the program", first, tell(*menu, "--state").stdout):
         print(tell("/bin/bash", "-c", f"tail -50 {data}/logs/*.log; log show --last 3m --predicate 'process == \"Python\"' --style compact | tail -30").stdout)
         return 1

@@ -157,7 +157,7 @@ def main() -> int:
         """As "Checkpoint" on the page does it, until it says how it ended."""
         status, began = page.post("/api/checkpoints", {"run_id": page.get("/api/checkpoints")[1].get("run_id"), "name": what})
         ended = until(lambda: "work" in (n := page.get("/api/checkpoints")[1]) and not n["work"] and n, 180) or {}
-        good = status in (200, 202) and (not began.get("work") or (ended.get("result") or {}).get("ok"))
+        good = status in (200, 201, 202) and (not began.get("work") or (ended.get("result") or {}).get("ok"))
         check(what, good and what in json.dumps(ended), (status, began, json.dumps(ended)[-1500:]))
 
     # ---- a model and a run, from the page -----------------------------------------------------------------
@@ -217,6 +217,7 @@ def main() -> int:
 
     # ---- what keeps a run safe --------------------------------------------------------------------------------------
     saved("a checkpoint of the stopped run")
+    until(lambda: page.get("/api/backups")[1]["kept"], 30)
     status, said = page.post("/api/backups/verify")
     said = until(lambda: (n := page.get("/api/backups")[1]).get("checking_since") is None and n.get("check") and n, 180) or page.get("/api/backups")
     check("its newest backup is checked and good", type(said) is dict and said["check"]["outcome"] == "passed", (status, said))

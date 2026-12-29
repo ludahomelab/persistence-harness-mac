@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "mac_vm")]
 
 import model_server  # noqa: E402
+
+from harness.life_folder import life_settings  # noqa: E402
+from harness.backup import Backups  # noqa: E402
 from models_page import FAILED, check, until  # noqa: E402
 from page import Page  # noqa: E402
 
@@ -59,6 +62,9 @@ class Test:
 
     def row(self, name: str) -> dict | None:
         return next((row for row in self.rows() if row["name"] == name), None)
+
+    def folder_of(self, name: str) -> Path:
+        return self.data / "storage" / "prepared" / f"run-{self.row(name)['id']}"
 
     def start(self, row: dict) -> tuple:
         """As the page does it: it asks which run is to be stopped first, and is told yes."""
@@ -106,15 +112,13 @@ class Test:
         check(f"every part of the page answers, {when}", not bad, json.dumps(bad)[:1800])
 
     def a_message(self) -> None:
-        batch, words = str(uuid.uuid4()), b"The lighthouse is blue.\n" * 40
+        batch, words = uuid.uuid4().hex, b"The lighthouse is blue.\n" * 40
         page = self.page
         status, said = page.post("/api/files/begin", {"batch": batch, "files": [{"path": "Notes of mine.txt", "size": len(words), "modified": int(time.time() * 1000)}]})
         if check("a file is taken", status == 200, (status, said)):
             status, said = page.post("/api/files/piece", {"batch": batch, "n": said["files"][0]["n"], "at": 0, "data": base64.b64encode(words).decode()})
             check("whole", status == 200 and said["have"] == len(words), (status, said))
-        tools = self.mind.log[-1]["tools"]
-        reads = next((name for name in tools if "mail" in name and "read" in name), None) or f"no tool for mail in {tools}"
-        self.steps({"tool": reads, "input": {}}, shell("find / -name 'Notes of mine*' 2>/dev/null | head -3; find ~ /memory /tmp -name 'Notes of mine*' -exec cat {} + | sort -u; echo looked-$((5+5))"))
+        self.steps(shell("sleep 6"), shell("find / -name 'Notes of mine*' 2>/dev/null | head -3; find ~ /memory /tmp -name 'Notes of mine*' -exec cat {} + | sort -u; echo looked-$((5+5))"))
         status, said = page.post("/api/send", {"text": "Please read my file.", "attachment": None, "pictures": [], "message_id": batch, "as_message": True, "files": batch})
         check("a message with a file is sent", status == 200 and said.get("sent"), (status, said))
         got = self.heard("looked-10", 180)
@@ -164,8 +168,9 @@ class Test:
         self.on(shell("echo backed-$((8+8))"))
         self.heard("backed-16")
         self.stop()
-        made = until(lambda: [p for p in folder.rglob("*") if p.is_file()], 60)
-        check("a backup is made there", made, page.get("/api/app/backups"))
+        # (the program makes the first one ten minutes after a start. This is the same step, now.)
+        made = Backups(life_settings(self.folder_of("Every page"), reach=False)).check(force=True)
+        check("a backup is made there", made and list(folder.rglob("life-*.db")), (made, page.get("/api/app/backups")))
         status, said = page.post("/api/backups/verify")
         said = until(lambda: (n := page.get("/api/backups")[1]).get("checking_since") is None and n.get("check") and n, 180) or page.get("/api/backups")
         check("it is checked and good", type(said) is dict and said["check"]["outcome"] == "passed", (status, said))
@@ -176,7 +181,8 @@ class Test:
         if not check("a copy of its settings is a new run", status == 200, (status, said)):
             return
         second = said["run"]["name"]  # (its number is another one once it was started)
-        self.steps(shell("cat /memory/state.txt; echo second-$((9+9))"))
+        self.steps(shell("cat /memory/state.txt; echo second-$((9+9)); mkdir -p ~/a/b; echo x > ~/a/b/c; echo x > ~/d; chmod -N ~/a/b/c ~/a/b ~/a ~/d; "
+                         "chmod 000 ~/a/b/c ~/a/b ~/a ~/d; chflags uchg ~/d"))
         said = self.start(self.row(second))
         got = self.heard("second-18", 180)
         check("it starts, with a memory of its own", got and "No such file" in got, (got, said))
@@ -201,11 +207,12 @@ class Test:
         """The folder of the run is lost. It is made again from its backup."""
         page = self.page
         self.stop()
-        folder = self.data / "storage" / "prepared" / f"run-{self.row('Every page')['id']}"
+        folder, file = self.folder_of("Every page"), self.data / "host" / "host.json"
+        before = json.loads(file.read_text())["pid"]
         subprocess.run([sys.executable, "-m", "macos.menu", "--quit"], cwd=ROOT, check=False)
         shutil.move(folder, self.data / "lost")
         subprocess.Popen([sys.executable, "-m", "macos.menu", "--hidden"], cwd=ROOT, stdin=subprocess.DEVNULL, start_new_session=True)
-        self.page = page = until(lambda: (p := Page(self.data)).enter()[0] == 200 and p, 90)
+        self.page = page = until(lambda: json.loads(file.read_text())["pid"] != before and (p := Page(self.data)).enter()[0] == 200 and p, 90)
         lost = until(lambda: [run for run in page.get("/api/app/backups")[1]["lost"] if run["name"] == "Every page"], 60)
         if not check("a run that is lost is found in the backups", lost, page.get("/api/app/backups")):
             return

@@ -278,6 +278,30 @@ class CheckpointOnAMac(unittest.TestCase):
             checkpoint._scratch("/Users/Shared/made-up/life", Path("/tmp"))
 
 
+@unittest.skipUnless(MAC and not sandbox_world.account_problem(), "needs the AI's account on a Mac")
+class DeletingARun(unittest.TestCase):
+    def test_what_the_ai_shut_goes_too(self):
+        """No used run could be deleted for good: macOS's find did not know the account by its name in there."""
+        from harness import run_removal
+
+        with tempfile.TemporaryDirectory(dir="/Users/Shared") as folder:
+            Path(folder).chmod(0o711)
+            life = Path(folder) / "life"
+            world = life / "world"
+            world.mkdir(parents=True)
+            sandbox_world.prepare_folders(life, world)
+            home = sandbox_paths.guest_home(life)
+            made = (
+                f"cd '{home}' && mkdir -p a/b && echo x > a/b/c && echo x > d && ln -s /usr/bin/true e && echo x > '{world}/memory/f' "
+                "&& chmod -N a/b/c a/b a d; chmod 000 a/b/c a/b a d; chflags uchg d"
+            )
+            done = sandbox_world._as_user([sandbox_world.SANDBOX_EXEC, "-p", "(version 1)(allow default)", "/bin/bash", "-c", made])
+            self.assertEqual(done, 0)
+            self.assertEqual(sandbox_world.clear_out(life), "")
+            run_removal._delete_run(life)
+            self.assertFalse(life.exists())
+
+
 @unittest.skipUnless(MAC, "macOS's own AppleScript")
 class AppleScripts(unittest.TestCase):
     def test_macos_understands_each_of_them(self):

@@ -179,6 +179,28 @@ class WhatTheAIIsTold(unittest.TestCase):
                 self.assertEqual("{t_desktop}" in told, screen, name)
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class TheSearchModel(unittest.TestCase):
+    def test_the_installer_says_whether_it_was_loaded_or_was_there(self):
+        import contextlib
+        import io
+
+        from app import fetch
+        from macos import search_model
+
+        for stages, words in ((("check", "done"), "  It is here already, and checked.\n"), (("download", "check", "done"), "  0 %\n  10 %\n")):
+            def part(_id, home, _parts, hooks, stages=stages):
+                home.mkdir(parents=True)
+                for stage in stages:
+                    for done in (1, 200_000_000):
+                        hooks.progress(fetch.Progress("embed", "model", done, 1_300_000_000, stage))
+
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(fetch, "fetch_part", part), \
+                 contextlib.redirect_stdout(io.StringIO()) as said:  # fmt: skip
+                self.assertEqual(search_model.main([folder]), 0)
+            self.assertEqual(said.getvalue(), words)
+
+
 class ACutRead(unittest.TestCase):
     """A thread that waits for a server has to end at once when the reply is cut, each time. On macOS
     it did not always, when the socket was closed right after it was shut."""

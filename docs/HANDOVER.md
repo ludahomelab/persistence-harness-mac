@@ -99,13 +99,12 @@ test where one is possible, and go on.
 3. **The program's own check.** `.venv/bin/python -m macos.selftest`. *Expected:* only `ok`.
 4. **Try to break out as the AI's account.** `.venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls`.
    *Expected:* `"broken": []`, about fifty tries held (one line says whether the program for "take over a program of its own account" was there), and what it can do works: Python, git, `pip`, `micromamba`, and its browser if step 2 has one.
-   Then try at least ten ways of your own that the file does not have, as that account and in its sandbox: this VM's network
-   card and Proxmox's address, the owner's files, the page, the archive, the stops, the filter's own switch, the keychain,
-   the screen, other programs' memory, launchd, `at`, `cron`, `sudo`, links and mounts, names that change their address between two
-   looks. **Report each try with what became of it**, also those that failed, and add the new ones to the file.
+   That is enough for this step. Do not write further tries of your own: Claude Code's safety check may stop you over them, and the Claude
+   that built this adds what is missing to the file and runs it on GitHub's Macs. Run the file once more whenever a repair of the walls arrives.
 5. **A whole run.** `.venv/bin/python tests/mac_vm/made_up_life.py`, as `.github/workflows/mac.yml` calls it. *Expected:* `0 failed`:
    start, work, gentle stop, start again, emergency stop, a model server that goes away and comes back, an end by force.
-6. **The app.** `.venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/app /tmp/pictures`. *Expected:* `0 failed`. Look at
+6. **The app.** `.venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/app /tmp/pictures`. *Expected:* `0 failed`, as long as nobody types or
+   clicks in the VM meanwhile: it opens windows. Look at
    every picture, and then use it by hand, as the owner will: double-click, click through each page, the menu, Stop, Quit,
    the folder window, "Open at login" with a real sign-out and sign-in.
    *Look for:* every window in which macOS asks for a permission. One is expected from the app: whether it may find devices on the

@@ -55,7 +55,7 @@ class Test:
             self.mind.steps, self.mind.at, self.mind.log = list(new), 0, []
 
     def rows(self) -> list[dict]:
-        return self.page.get("/api/runs", False)[1]["runs"]
+        return self.page.get("/api/runs")[1]["runs"]
 
     def row(self, name: str) -> dict | None:
         return next((row for row in self.rows() if row["name"] == name), None)
@@ -66,9 +66,9 @@ class Test:
         status, said = self.page.post("/api/runs/start", body)
         if status == 409 and said.get("stops"):
             status, said = self.page.post("/api/runs/start", body | {"stop": said["stops"]["id"]})
-        until(lambda: self.page.get("/api/runs/start", False)[1]["state"] != "working", 180)
+        until(lambda: self.page.get("/api/runs/start")[1]["state"] != "working", 180)
         self.page.enter()
-        return status, said, self.page.get("/api/runs/start", False)[1]
+        return status, said, self.page.get("/api/runs/start")[1]
 
     def stop(self) -> None:
         done = subprocess.run([ROOT / "macos" / "stop.sh"], cwd=ROOT, text=True, capture_output=True)
@@ -130,7 +130,7 @@ class Test:
             return
         self.stop()
         self.on(shell("echo second > /memory/state.txt; echo changed-$((6+6))"))
-        check("it goes on after it", self.heard("changed-12"), page.get("/api/runs/start", False))
+        check("it goes on after it", self.heard("changed-12"), page.get("/api/runs/start"))
         self.stop()
         until(lambda: page.get("/api/checkpoints")[1].get("load_available"), 60)
         status, said = page.post("/api/checkpoints/load", {"run_id": listed["run_id"], "checkpoint_id": one["checkpoint_id"], "name": "Made up", "confirm": True})
@@ -139,7 +139,7 @@ class Test:
         page.enter()
         self.on(shell("cat /memory/state.txt; echo looked-$((7+7))"))
         got = self.heard("looked-14")
-        check("its memory is as it was", got and "first" in got and "second" not in got, (got, page.get("/api/runs/start", False)))
+        check("its memory is as it was", got and "first" in got and "second" not in got, (got, page.get("/api/runs/start")))
 
     def downloads(self) -> None:
         page = self.page
@@ -173,23 +173,24 @@ class Test:
     def a_second_run(self) -> None:
         page, first = self.page, self.row("Every page")
         status, said = page.post("/api/runs/save", {"like": first["id"], "settings": {}})
-        second = said.get("run", {})
-        check("a copy of its settings is a new run", status == 200, (status, said))
+        if not check("a copy of its settings is a new run", status == 200, (status, said)):
+            return
+        second = said["run"]["name"]  # (its number is another one once it was started)
         self.steps(shell("cat /memory/state.txt; echo second-$((9+9))"))
-        said = self.start(next(row for row in self.rows() if row["id"] == second["id"]))
+        said = self.start(self.row(second))
         got = self.heard("second-18", 180)
         check("it starts, with a memory of its own", got and "No such file" in got, (got, said))
         self.steps(shell("cat /memory/state.txt; echo again-$((2+9))"))
         said = self.start(self.row("Every page"))
         got = self.heard("again-11", 180)
         check("the first one goes on in its place, with its memory", got and "first" in got, (got, said))
-        row = next(row for row in self.rows() if row["id"] == second["id"])
+        row = self.row(second)
         status, said = page.post("/api/runs/trash", {"id": row["id"], "revision": row["revision"]})
-        trash = lambda: next((r for r in page.get("/api/runs", False)[1]["trash"] if r["id"] == second["id"]), None)  # noqa: E731
+        trash = lambda: next((r for r in page.get("/api/runs")[1]["trash"] if r["name"] == second), None)  # noqa: E731
         row = until(trash, 60)
         check("the second one goes to the trash", status == 200 and row, (status, said))
         status, said = page.post("/api/runs/restore", {"id": row["id"], "revision": row["revision"]})
-        row = until(lambda: next((r for r in self.rows() if r["id"] == second["id"]), None), 30)
+        row = until(lambda: self.row(second), 30)
         check("and comes back", status == 200 and row, (status, said))
         page.post("/api/runs/trash", {"id": row["id"], "revision": row["revision"]})
         row = until(trash, 60)
@@ -200,13 +201,13 @@ class Test:
         """The folder of the run is lost. It is made again from its backup."""
         page = self.page
         self.stop()
-        folder = next(p for p in (self.data / "storage" / "prepared").iterdir() if 'name = "Every page"' in (p / "life.toml").read_text())
+        folder = self.data / "storage" / "prepared" / f"run-{self.row('Every page')['id']}"
         subprocess.run([sys.executable, "-m", "macos.menu", "--quit"], cwd=ROOT, check=False)
         shutil.move(folder, self.data / "lost")
         subprocess.Popen([sys.executable, "-m", "macos.menu", "--hidden"], cwd=ROOT, stdin=subprocess.DEVNULL, start_new_session=True)
         self.page = page = until(lambda: (p := Page(self.data)).enter()[0] == 200 and p, 90)
-        lost = until(lambda: [run for run in page.get("/api/app/backups", False)[1]["lost"] if run["name"] == "Every page"], 60)
-        if not check("a run that is lost is found in the backups", lost, page.get("/api/app/backups", False)):
+        lost = until(lambda: [run for run in page.get("/api/app/backups")[1]["lost"] if run["name"] == "Every page"], 60)
+        if not check("a run that is lost is found in the backups", lost, page.get("/api/app/backups")):
             return
         status, said = page.post("/api/app/backups/return", {"key": lost[0]["key"]}, 900)
         check("it is made again", status == 200 and said.get("made"), (status, said))

@@ -361,7 +361,8 @@ def _port_taken() -> bool:
 def clear_out(folder: Path) -> str:
     """Before a run's folder is deleted: what its AI made there goes, by the AI's own account. The AI can
     take the owner's rights away from its own files, and then the owner could not delete them. What
-    kept it from being done, or nothing. `folder` may have been renamed since the run was used."""
+    kept it from being done, or nothing. `folder` may have been renamed since the run was used.
+    (Its account is given by the number: nothing in this narrow sandbox answers what a name stands for.)"""
     folder = Path(folder)
     places = [path for path in (workspace(folder), folder / "world") if path.is_dir()]
     if not places or account_problem():
@@ -374,13 +375,14 @@ def clear_out(folder: Path) -> str:
         '(allow file-read* (subpath "/usr") (subpath "/bin") (subpath "/System") (literal "/") (literal "/dev/null"))'
         f"(allow file-read* {way})(allow file-read* file-write* {mine})"
     )
-    done = 0
+    whole, who = True, str(pwd.getpwnam(USER).pw_uid)
     for path in places:
-        for words in (["/bin/chmod", "-RN"], ["/bin/chmod", "-R", "u+rwX"], ["/bin/rm", "-rf"]):
-            theirs = ["/usr/bin/find", "-x", str(path), "-mindepth", "1", "-maxdepth", "1", "-user", USER,
-                      "-exec", *words, "{}", "+"]  # fmt: skip
+        done = None
+        for words in (["/usr/bin/chflags", "-R", "nouchg"], ["/bin/chmod", "-RN"], ["/bin/chmod", "-R", "u+rwX"], ["/bin/rm", "-rf"]):
+            theirs = ["/usr/bin/find", "-x", str(path), "-mindepth", "1", "-user", who, "-prune", "-exec", *words, "{}", "+"]
             done = _as_user([SANDBOX_EXEC, "-p", profile, *theirs], 600)
-    return "" if done == 0 else "What its AI made could not be deleted by the AI's own account."
+        whole = whole and done == 0
+    return "" if whole else "What its AI made could not be deleted by the AI's own account."
 
 
 class Box:

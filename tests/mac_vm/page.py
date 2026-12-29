@@ -3,7 +3,12 @@
 import http.client
 import json
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from ui.identity import bound_read  # noqa: E402
 
 
 class Page:
@@ -43,8 +48,8 @@ class Page:
         self.token, self.run = (found.get(name, b"").decode() for name in (b"token", b"run"))
         return status, text.decode()
 
-    def get(self, path, run=True):
-        if run:
+    def get(self, path):
+        if bound_read(path.partition("?")[0]):  # (as the page does it: the others take no more than they need)
             path += ("&" if "?" in path else "?") + f"run={self.run}"
         status, _, said = self.ask("GET", path, None, self._heads())
         try:

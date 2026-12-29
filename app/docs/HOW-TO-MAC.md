@@ -138,6 +138,10 @@ the speech model there.
 Closing the page ends nothing. The program goes on in the menu bar. "Open" there brings the page
 back, and so does a double-click on "Persistence Harness" in Applications.
 
+macOS shows a notice when a run needs you. When the program is opened for the first time, macOS asks whether
+"Persistence Harness" may do that. Point at that window, click "Options", then "Allow". You can change it later in
+"System Settings", "Notifications", "Persistence Harness". A click on a notice brings the page back.
+
 Does the page not answer? The menu has "Emergency stop" too. When there is no menu, double-click
 "Emergency stop" in the folder that you installed the program from.
 

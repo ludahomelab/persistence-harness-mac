@@ -54,7 +54,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import backup_places, internet_switch
-from .config import Settings, _apart
+from .config import WITH_COMPUTER, Settings, _apart
 from .control import host_log, one_log_line, write_alert
 from .life_folder import (
     ENDED_FILE,

@@ -3,6 +3,7 @@ on Windows. All data here is made up."""
 
 import asyncio
 import os
+import plistlib
 import re
 import socket
 import subprocess
@@ -24,7 +25,7 @@ if UNIX:
     import egress_proxy
 
     from harness import place, sandbox_paths, sandbox_world
-    from macos import packages
+    from macos import notice, packages
 
 
 @unittest.skipUnless(UNIX, "not on Windows")
@@ -179,6 +180,28 @@ class WhatTheAIIsTold(unittest.TestCase):
                 self.assertEqual("{t_desktop}" in told, screen, name)
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class TheSearchModel(unittest.TestCase):
+    def test_the_installer_says_whether_it_was_loaded_or_was_there(self):
+        import contextlib
+        import io
+
+        from app import fetch
+        from macos import search_model
+
+        for stages, words in ((("check", "done"), "  It is here already, and checked.\n"), (("download", "check", "done"), "  0 %\n  10 %\n")):
+            def part(_id, home, _parts, hooks, stages=stages):
+                home.mkdir(parents=True)
+                for stage in stages:
+                    for done in (1, 200_000_000):
+                        hooks.progress(fetch.Progress("embed", "model", done, 1_300_000_000, stage))
+
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(fetch, "fetch_part", part), \
+                 contextlib.redirect_stdout(io.StringIO()) as said:  # fmt: skip
+                self.assertEqual(search_model.main([folder]), 0)
+            self.assertEqual(said.getvalue(), words)
+
+
 class ACutRead(unittest.TestCase):
     """A thread that waits for a server has to end at once when the reply is cut, each time. On macOS
     it did not always, when the socket was closed right after it was shut."""
@@ -256,14 +279,123 @@ class CheckpointOnAMac(unittest.TestCase):
             checkpoint._scratch("/Users/Shared/made-up/life", Path("/tmp"))
 
 
-@unittest.skipUnless(MAC, "macOS's own window")
+@unittest.skipUnless(UNIX, "not on Windows")
+class FilesForTheAI(unittest.TestCase):
+    def test_a_message_with_a_file_is_told_as_on_windows(self):
+        """With a list in place of names, the page could show no messages and no runs any more."""
+        import hashlib
+
+        from harness.sandbox_files import SandboxGuest
+
+        with tempfile.TemporaryDirectory() as folder:
+            guest = SandboxGuest(Path(folder))
+            guest.put("a", [(0, 0, 3, [b"abc"])], 3)
+            one = {"n": 0, "path": "a file.txt", "sha256": hashlib.sha256(b"abc").hexdigest()}
+            self.assertEqual(guest.check("a", [one], 3), ([], {}))
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class BackupsElsewhere(unittest.TestCase):
+    def test_the_settings_of_a_run_with_an_account_of_its_own_go_with_them(self):
+        """A name was missing here, so no backup was ever made in a folder that the owner had chosen."""
+        from types import SimpleNamespace
+
+        from harness import backup, backup_places, internet_switch
+
+        with tempfile.TemporaryDirectory() as folder:
+            run, elsewhere = Path(folder) / "run", Path(folder) / "elsewhere"
+            internet = internet_switch.choice_file(run)
+            internet.parent.mkdir(parents=True)
+            elsewhere.mkdir()
+            (run / "life.toml").write_text('world = "sandbox"\n')
+            internet.write_text('{"on": false, "id": "' + "0" * 32 + '", "changes": []}')
+            backup.keep_settings(SimpleNamespace(data_dir=run / "data", world="sandbox"), backup_places.Placed(elsewhere, "A run"))
+            kept = {p.name for p in (elsewhere / backup.SETTINGS_FOLDER).iterdir()}
+            self.assertLessEqual({"life.toml", internet_switch.RECORD}, kept)
+
+
+@unittest.skipUnless(UNIX, "Windows keeps an open file")
+class ThePagesConnections(unittest.TestCase):
+    WRITER = (
+        "import sqlite3, sys\n"
+        "db = sqlite3.connect(sys.argv[1])\n"
+        "db.execute('PRAGMA journal_mode=WAL')\n"
+        "db.execute('CREATE TABLE IF NOT EXISTS t(x TEXT)')\n"
+        "db.executemany('INSERT INTO t VALUES (?)', [('x' * 500,)] * int(sys.argv[2]))\n"
+        "db.commit()\n"
+        "db.close()\n"
+    )
+
+    def write(self, file, rows):
+        subprocess.run([sys.executable, "-c", self.WRITER, str(file), str(rows)], check=True)
+
+    def test_a_log_that_was_deleted_under_them(self):
+        """Opening the archive as a plain file took their locks away, and the run's stop then deleted its log."""
+        from ui.db import ReadOnlyDb
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "life.db"
+            self.write(file, 50)
+            page = ReadOnlyDb(file)
+            self.addCleanup(page.close)
+            self.assertEqual(page.value("SELECT COUNT(*) FROM t"), 50)
+            file.read_bytes()
+            for more, whole in ((300, 350), (2000, 2350)):
+                self.write(file, more)
+                self.assertEqual(page.value("SELECT COUNT(*) FROM t"), whole)
+
+    def test_going_back_opens_no_database_as_a_file(self):
+        from harness import checkpoint_load
+
+        with tempfile.TemporaryDirectory() as folder:
+            life, stage = Path(folder) / "life", Path(folder) / "stage"
+            for place, words in ((life, b"now"), (stage, b"then")):
+                (place / "data").mkdir(parents=True)
+                (place / "data" / "life.db").write_bytes(words)
+            read = []
+
+            class Backend:
+                DATABASES = {Path("data/life.db")}
+                _walk = staticmethod(lambda _life: (["data/life.db"], []))
+                _sha = staticmethod(lambda path: read.append(path) or "a digest")
+
+            one = checkpoint_load.Loading(life, Backend, lambda _rel: False)
+            one._replace = lambda *_: None
+            one._files(stage, {"data/life.db": "a digest"})
+            self.assertEqual(read, [stage / "data" / "life.db"])
+
+
+@unittest.skipUnless(MAC and not sandbox_world.account_problem(), "needs the AI's account on a Mac")
+class DeletingARun(unittest.TestCase):
+    def test_what_the_ai_shut_goes_too(self):
+        """No used run could be deleted for good: macOS's find did not know the account by its name in there."""
+        from harness import run_removal
+
+        with tempfile.TemporaryDirectory(dir="/Users/Shared") as folder:
+            Path(folder).chmod(0o711)
+            life = Path(folder) / "life"
+            world = life / "world"
+            world.mkdir(parents=True)
+            sandbox_world.prepare_folders(life, world)
+            home = sandbox_paths.guest_home(life)
+            made = (
+                f"cd '{home}' && mkdir -p a/b && echo x > a/b/c && echo x > d && ln -s /usr/bin/true e && echo x > '{world}/memory/f' "
+                "&& chmod -N a/b/c a/b a d; chmod 000 a/b/c a/b a d; chflags uchg d"
+            )
+            done = sandbox_world._as_user([sandbox_world.SANDBOX_EXEC, "-p", "(version 1)(allow default)", "/bin/bash", "-c", made])
+            self.assertEqual(done, 0)
+            self.assertEqual(sandbox_world.clear_out(life), "")
+            run_removal._delete_run(life)
+            self.assertFalse(life.exists())
+
+
+@unittest.skipUnless(MAC, "macOS's own AppleScript")
 class AppleScripts(unittest.TestCase):
     def test_macos_understands_each_of_them(self):
         """What they say of a fault is thrown away, so a word that macOS keeps for itself was never seen."""
-        menu = (ROOT / "macos" / "menu.py").read_text(encoding="utf-8")
         shell = (ROOT / "macos" / "terminal.sh").read_text(encoding="utf-8")
         scripts = {
-            "notice": re.search(r"text = '(on run .*end run)'", menu)[1].replace("\\n", "\n"),
+            "notice": notice.SCRIPT,
             "window": re.search(r"^on run .*?^end run$", shell, re.M | re.S)[0],
         }
         for name, script in scripts.items():
@@ -274,7 +406,19 @@ class AppleScripts(unittest.TestCase):
                 )  # fmt: skip
                 self.assertEqual(done.returncode, 0, done.stderr)
 
+    def test_the_small_app_for_notices_has_a_name_of_its_own(self):
+        """As Script Editor's, macOS showed none and asked nobody."""
+        with tempfile.TemporaryDirectory() as folder:
+            app = Path(folder) / "one" / "A test.app"
+            notice.make(app)
+            about = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
+            self.assertEqual((about["CFBundleIdentifier"], about["CFBundleName"]), (notice.ID, notice.NAME))
+            self.assertTrue(os.access(app / "Contents" / "MacOS" / about["CFBundleExecutable"], os.X_OK))
+            done = subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
 
+
+@unittest.skipUnless(MAC, "macOS's own window")
 class FolderWindow(unittest.TestCase):
     def test_its_timer_gives_macos_no_answer(self):
         """With one, AppKit shows "The open file operation failed" after a second."""

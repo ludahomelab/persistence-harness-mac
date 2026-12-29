@@ -142,8 +142,10 @@ class Loading:
             if _WORKED_OUT.match(rel) or self._kept(rel) or rel == _ALERT and target.exists():
                 continue
             source = stage / rel
-            if target.is_file() and self._backend._sha(target) == digest:
-                if Path(rel) not in self._backend.DATABASES:
+            # (a database is not opened here as a file: off Windows, closing it would take away the locks that
+            # the page's own connections hold on it, and the next stop of the run would delete its log under them)
+            if Path(rel) not in self._backend.DATABASES:
+                if target.is_file() and self._backend._sha(target) == digest:
                     continue
             if self._backend._sha(source) != digest:
                 raise ValueError("The files laid ready have changed.")

@@ -102,6 +102,10 @@ asked on the way; this is the place to disagree with one.
 - **The icon is an app that the installer makes on this Mac.** A folder with a name, a picture and one line
   that starts the program. Made here, it needs no signature and no notarization. It is not in the Dock: it
   lives in the menu bar, as programs do that go on without a window.
+- **macOS's notices come from a second, tiny app inside the first** (`macos/notice.py`). macOS shows a notice only for an app that its owner
+  has allowed, and asks for that once. A notice sent by a script counts as Script Editor's, which macOS never asks for: nothing is seen, and nothing is said
+  (found on macOS 15.8.5). The icon's own program counts as "Python". So macOS itself makes a small app out of a few lines at the installation, with
+  the program's name and picture. The first notice comes when the app is first opened, so that macOS asks while the owner is there.
 - **The page stays in the browser.** An own window would need a second kind of program to look after, and
   the page is made for browsers. The menu's "Open" and a second double-click bring the page that runs.
 - **Quit stops the run, and says so before.** The run is the owner's, not the icon's: closing the page,

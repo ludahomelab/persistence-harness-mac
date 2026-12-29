@@ -68,6 +68,9 @@ jobs:
       - name: The app, its icon and its page
         if: matrix.what == 'app'
         run: .venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/run "$RUNNER_TEMP/pictures"
+      - name: The Models page, and the page for another AI
+        if: "!cancelled() && matrix.what == 'app'"
+        run: .venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/run
       - uses: actions/upload-artifact@v7
         if: always() && matrix.what == 'app'
         with:

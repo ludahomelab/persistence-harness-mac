@@ -9,6 +9,17 @@ The repository is public: no names, addresses, keys or passwords here.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
+## For Duet: a safety check stops some replies here
+
+The owner asked that you be told of this, and will deal with it. An automatic safety check of Claude Code stopped a
+reply of the Claude in this VM two times so far. It gives no reason. It came:
+
+1. right after `docs/HANDOVER.md` was read,
+2. right after the results of my extra break-out tries (step 4) were read.
+
+The stopped replies were not repeated. The extra tries of step 4 are paused because of the second one. The
+other steps go on.
+
 ## IMPORTANT finding for Duet: the OS is not Sonoma 14
 
 The owner's VM reports **macOS 15.8.5 (build 24H350)**, not Sonoma 14.x. The owner said the

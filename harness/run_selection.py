@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import backup_places, internet_switch, no_run, run_disks
-from .config import OLD_DOOR_KEYS, Settings, door_of_old
+from .config import OLD_DOOR_KEYS, WITH_COMPUTER, Settings, door_of_old
 from .fixture_targets import direct
 from .life_folder import LIFE_FILE, OPENING_FILE, LifeError, _strata_digest
 from .machine_profile import MachineProfile
@@ -281,7 +281,7 @@ def _world_allowed(profile, machine, registration) -> bool:
     if profile.get("world", "none") == "none":
         return not named
     return (
-        profile["world"] == "vm"
+        (profile["world"] == "vm" or profile["world"] == "sandbox" and not named)
         and machine is not None
         and (registration is None or machine.named_by(profile))
     )
@@ -313,7 +313,7 @@ def _inspect(folder: Path, *, stopped: bool, registration=None, machine=None):
 
 
 
-        kept = profile.get("world") == "vm" or no_run.is_it(folder)
+        kept = profile.get("world") in WITH_COMPUTER or no_run.is_it(folder)
         if archive is None and (registration is not None or not kept):
             _layout(folder, opening)
     signature = _digest((folder, route, world, raw))
@@ -945,11 +945,11 @@ class RunSelection:
                         row.description,
                         pause,
                         _communication(profile),
-                        machine=profile.get("world") == "vm",
+                        machine=profile.get("world") in WITH_COMPUTER,
                         size=_size(profile),
                         context_hidden=profile.get("context_size_hidden", False),
                         end_early=profile.get("voluntary_handover", False),
-                        internet=profile.get("world") != "vm" or internet_switch.stands(folder),
+                        internet=profile.get("world") not in WITH_COMPUTER or internet_switch.stands(folder),
                     ),
                     raw,
                     binding,
@@ -1080,7 +1080,7 @@ class RunSelection:
             marks = _marks(source[0]), _marks(target[0])
             proof = authorize(source[0], target[0])
             if (source[1] is None and proof is True) or (
-                source[2].get("world") == "vm" and proof is OWN_DISK
+                source[2].get("world") in WITH_COMPUTER and proof is OWN_DISK
             ):
                 proof = None
             elif source[1] is None or type(proof) is not str or not _KEY.fullmatch(proof):

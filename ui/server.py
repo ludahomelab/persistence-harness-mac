@@ -36,6 +36,7 @@ from functools import partial
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any, Callable, Optional
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
@@ -103,6 +104,10 @@ from .life import Life, WindowError
 from .screen import ScreenUnavailable
 from .text import to_json
 from .transition import STOP_MODEL, Transition
+
+MAC = sys.platform == "darwin"
+if MAC:  # (the page's words for a Mac)
+    from macos import words
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8770
@@ -266,6 +271,8 @@ OFFLINE_PAGE = (CLOSED_PAGE % (
     "<p>Check that the PC is on and that Tailscale is on, here and there.</p>"
     '<p><a href="/">Try again</a>',
 )).replace(CLOSED_STYLE, OFFLINE_STYLE).replace("<title>", '<meta http-equiv="refresh" content="15"><title>')
+if MAC:
+    OFFLINE_PAGE = words.of_the_page(OFFLINE_PAGE)
 OFFLINE_CSP = CSP.replace("style-src 'self'", "style-src 'sha256-"
                           + base64.b64encode(hashlib.sha256(OFFLINE_STYLE.encode()).digest()).decode() + "'")
 
@@ -346,6 +353,11 @@ class WindowServer(ThreadingHTTPServer):
     machine: machine.Machine | None = None
     runs: runs.Runs | None = None
     _checkpoints: tuple[checkpoints.CheckpointView, Callable[[Handler], bool], Path] | None = None
+
+    def server_bind(self) -> None:
+        """Without asking for this computer's name, as HTTPServer does: on a Mac that can take many seconds."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(
         self,
@@ -879,7 +891,7 @@ class Handler(BaseHTTPRequestHandler):
         address: without it the request came by the bridge, or from a program. The application's
         entry for added devices names the device."""
         here = self.headers.get("Sec-Fetch-Site") and not self._from_afar()
-        entry = "This PC" if here else "Remote entry"
+        entry = ("This Mac" if MAC else "This PC") if here else "Remote entry"
         device = access.device_of(self.headers.get("User-Agent", ""))
         if self._view:
             return access.Caller(access.VIEW, self._view.name, entry, device, view=self._view.id)
@@ -993,6 +1005,7 @@ class Handler(BaseHTTPRequestHandler):
         return marks
 
     def _json(self, value: Any, status: int = 200, extra: Optional[dict[str, str]] = None) -> None:
+        value = words.of_an_answer(value) if MAC else value
         self._send(status, to_json(value), "application/json; charset=utf-8", extra)
 
     def _refuse(self, status: int, why: str, **more) -> None:
@@ -1226,6 +1239,7 @@ class Handler(BaseHTTPRequestHandler):
                 result["app"] = app.info(self.server.life)
             if application.of(self.server.life):
                 result["help"] = True
+                result["choose_folder"] = MAC and not self._from_afar()
             if device := self._from_afar():
                 result |= {"afar": True, "device": device}
                 if app := application.of(self.server.life):
@@ -1787,6 +1801,8 @@ class Handler(BaseHTTPRequestHandler):
     def _page(self) -> None:
         name = "view.html" if self._view else "index.html"
         html = (STATIC / name).read_text(encoding="utf-8")
+        if MAC:
+            html = words.of_the_page(html)
         server = self.server
         for mark, value in (
             ("TOKEN", "" if self._view else server.token),
@@ -1801,6 +1817,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _worker(self) -> None:
         body = (STATIC / "sw.js").read_text(encoding="utf-8")
+        body = words.of_the_page(body) if MAC else body
         body = body.replace('"{{PAGE}}"', json.dumps(OFFLINE_PAGE)).replace('"{{CSP}}"', json.dumps(OFFLINE_CSP))
         self._send(200, body.encode("utf-8"), "text/javascript; charset=utf-8")
 
@@ -1808,6 +1825,8 @@ class Handler(BaseHTTPRequestHandler):
         if name not in STATIC_FILES:
             return self._refuse(404, "there is nothing here")
         body = (STATIC / name).read_bytes()
+        if MAC:
+            body = words.of_a_file(name, body)
         if name.endswith(".webmanifest"):
             body = _named(body.decode("utf-8"), lambda value: json.dumps(value)[1:-1]).encode("utf-8")
         self._send(200, body, STATIC_FILES[name])

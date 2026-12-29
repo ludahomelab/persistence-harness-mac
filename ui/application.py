@@ -3,6 +3,7 @@ and gives it to the managed viewer (ui/managed.py). No other viewer has one, and
 and every answer is as it always was."""
 
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -11,10 +12,12 @@ from pathlib import Path
 
 from harness import disk_image, power, run_disks, startwindow
 from harness.approval_session import NO_ASK
+from harness.config import WITH_COMPUTER
 from harness.life_folder import LifeError
 from harness.machine_checkpoint import MachineCheckpoint
 from harness.owner_checkpoints import CheckpointError
 from harness.run_machine import RunMachine
+from harness.run_sandbox import RunSandbox
 from harness.run_selection import SelectionError
 
 from .life import STOP_ANSWER_SECONDS, STOP_OUTPUT, WindowError, start_detached
@@ -55,7 +58,8 @@ class Application:
 
         self.opening: dict = {}
         self.new_name = "New run"
-        self.machine = RunMachine(settings) if machine is None else machine
+        kind = RunSandbox if sys.platform == "darwin" else RunMachine
+        self.machine = kind(settings) if machine is None else machine
         self._seen = (None, 0.0, None)
         self._turn = threading.Lock()
 
@@ -110,7 +114,7 @@ class Application:
         out = {"version": self.version, "machine": {"available": not problem, "reason": problem}}
         out["pause_minutes"] = self.pause_minutes
         out["unavailable"] = {"approval": NO_ASK}
-        if life.s.world == "vm":
+        if life.s.world in WITH_COMPUTER:
             out["unavailable"] |= {"branch": NOT_YET, "restore": NOT_YET}
         return out
 

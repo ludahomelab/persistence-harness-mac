@@ -15,6 +15,7 @@ from http.client import HTTPConnection, HTTPException
 from pathlib import Path
 
 from harness import startguard
+from harness.config import WITH_COMPUTER
 from harness.owner_checkpoints import OwnerCheckpoints, SavedCheckpoint
 from harness.run_selection import OWN_DISK, DiscardTo, RunSelection, Selection
 
@@ -98,7 +99,7 @@ def _look(server: WindowServer) -> bool:
 def _recovery(life, service: OwnerCheckpoints) -> str | object | None:
     if life.db.waiting:
         return None
-    if life.s.world == "vm":
+    if life.s.world in WITH_COMPUTER:
         return OWN_DISK
     saved = service.save("Before switching runs")
     if type(saved) is not SavedCheckpoint or saved.world != "none":

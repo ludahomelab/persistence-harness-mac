@@ -4,6 +4,7 @@ end, and the way back into setup. From this PC or from an added device."""
 from __future__ import annotations
 
 import json
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from http import HTTPStatus
@@ -13,6 +14,10 @@ from harness import place
 
 from . import fetch, first_run, setup
 
+if sys.platform == "darwin":
+    from macos import login_item
+
+MAC = sys.platform == "darwin"
 ROUTE = "/api/app"
 QUIT, ADD = f"{ROUTE}/quit", f"{ROUTE}/add"
 ROUTES = frozenset({ROUTE, QUIT, ADD})
@@ -42,8 +47,8 @@ class Own:
     add: Callable[[], list[str]]
     unknown: Callable[[], list[str]]
     lacking: Callable = setup.lacking
-    sign_in: Callable = setup._sign_in
-    signs_in: Callable = setup._signs_in
+    sign_in: Callable = login_item.change if MAC else setup._sign_in
+    signs_in: Callable = login_item.found if MAC else setup._signs_in
 
     def look(self) -> dict:
         signs_in = self.signs_in(self.product["name"])

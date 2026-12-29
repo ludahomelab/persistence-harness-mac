@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 from harness import backup, backup_places, backup_return
+from harness.config import WITH_COMPUTER
 from harness.life_folder import LifeError, end_mark, life_settings
 from harness.owner_checkpoints import NAME_LIMIT, _held
 from harness.run_draft import DraftError
@@ -107,7 +108,7 @@ class Copies:
             "earlier": list(placed.earlier) if placed else [],
             "working": works(folder),
             "fixed": s.backup_dir is not None,
-            "machine": s.world == "vm",
+            "machine": s.world in WITH_COMPUTER,
             "ended": end_mark(s) is not None,
         }
 

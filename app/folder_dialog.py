@@ -45,12 +45,18 @@ def _tied():
     return _KillOnClose()
 
 
+def _shows() -> list[str]:
+    here = Path(__file__).resolve()
+    if sys.platform == "darwin":
+        return [sys.executable, "-I", "-B", str(here.parents[1] / "macos" / "choose_folder.py")]
+    return [str(Path(sys.executable).with_name("python.exe")), "-I", "-B", str(here)]
+
+
 class Dialog:
     """`command`: what shows it. The checks put a stand-in here."""
 
     def __init__(self, command: list[str] | None = None, seconds: float = MOST_SECONDS):
-        python = str(Path(sys.executable).with_name("python.exe"))
-        self._command = command or [python, "-I", "-B", str(Path(__file__).resolve())]
+        self._command = command or _shows()
         self._seconds = seconds
         self._turn = threading.Lock()
         self._guard = threading.Lock()
@@ -76,13 +82,14 @@ class Dialog:
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.PIPE,
                     stderr=subprocess.DEVNULL,
-                    creationflags=subprocess.CREATE_NO_WINDOW,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
                 )
             except OSError as error:
                 raise Trouble from error
             self._process = process
         try:
-            _tied().add(process)
+            if sys.platform == "win32":  # (macos/choose_folder.py looks by itself whether this one lives)
+                _tied().add(process)
             said, _ = process.communicate(timeout=self._seconds)
         except subprocess.TimeoutExpired:
             return None

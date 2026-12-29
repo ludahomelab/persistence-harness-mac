@@ -43,7 +43,7 @@ from ui.application import DEVICE_HEADER
 
 from . import devices as devices_
 from . import remote
-from .front import HTML, OWN, Front, Handler, _connected_by
+from .front import HTML, OWN, Front, Handler, _connected_by, mac_words
 
 COOKIE = "__Host-app_device"
 COOKIE_SECONDS = 400 * 86400
@@ -129,6 +129,14 @@ class Service:
             if parent == service and program.lower() == self._program
         }
         return {service} | (found & of_services())
+
+
+def _service():
+    if sys.platform == "darwin":
+        from macos.neighbours import Service as Here
+
+        return Here()
+    return Service()
 
 
 def service_process(name: str) -> int:
@@ -220,6 +228,8 @@ def of_services() -> set[int]:
 def session_of(pid: int) -> int | None:
     """The sign-in a program belongs to. None also for a service, which an ordinary program is not
     told about here."""
+    if sys.platform == "darwin":  # (every program of this account counts, whatever started it)
+        return 0
     session = ctypes.c_ulong()
     known = ctypes.WinDLL("kernel32").ProcessIdToSessionId(pid, ctypes.byref(session))
     return session.value if known else None
@@ -426,7 +436,8 @@ class RemoteHandler(Handler):
             return partial(self._pair_page, ended)
         if self.command == "GET" and path in UNKNOWN:
             file, kind = UNKNOWN[path]
-            return lambda: self._answer(HTTPStatus.OK, file.read_bytes(), kind)
+            said = mac_words.of_a_file if mac_words else lambda _name, body: body
+            return lambda: self._answer(HTTPStatus.OK, said(file.name, file.read_bytes()), kind)
         if asked == ("POST", PAIR):
             return self._pair
         if path == ASK:
@@ -437,7 +448,9 @@ class RemoteHandler(Handler):
     def _pair_page(self, ended: dict[str, str]) -> None:
         kind = access.device_of(self.headers.get("User-Agent", "")).partition(",")[0]
         name = "" if kind == "Unknown device" else kind
-        page = (STATIC / "pair.html").read_text("utf-8").replace("{{NAME}}", html.escape(name))
+        page = (STATIC / "pair.html").read_text("utf-8")
+        page = mac_words.of_the_page(page) if mac_words else page
+        page = page.replace("{{NAME}}", html.escape(name))
         self._answer(HTTPStatus.OK, page.encode(), HTML, ended)
 
     def _ask(self) -> None:
@@ -519,7 +532,7 @@ class Entry:
         port: int = remote.ENTRY_PORT,
     ):
         self.local, self.devices, self.login = local, devices, login
-        self.service, self.port = service or Service(), port
+        self.service, self.port = service or _service(), port
         self.mark = ""
         self.also: Callable[[], str] = lambda: ""
         self.page_key = secrets.token_urlsafe(

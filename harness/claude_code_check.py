@@ -15,6 +15,7 @@ import threading
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 
 import httpx
 
@@ -104,6 +105,11 @@ class _Handler(BaseHTTPRequestHandler):
 
 class _StandIn(ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self) -> None:
+        """Without asking for this computer's name, as HTTPServer does: on a Mac that can take many seconds."""
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(self, replies: list[list[dict]]):
         super().__init__(("127.0.0.1", 0), _Handler)

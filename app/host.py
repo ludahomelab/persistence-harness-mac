@@ -70,6 +70,11 @@ from .entry import Entry, Login, session_of
 from .front import Front
 from .setup import Setup, adding
 
+MAC = sys.platform == "darwin"
+if MAC:  # (docs/FROM-WINDOWS.md says what is different there, and why)
+    from macos import app_side
+    from macos.app_side import Setup
+
 ROOT = Path(__file__).resolve().parents[1]
 PORTS = range(47610, 47620)
 TAKEN, REFUSED, AGAIN = 3, 4, 5
@@ -141,6 +146,8 @@ class Host:
         self.ports, self.viewer = ports, viewer
         (self.entry_port, self.tool), self.setup = entry, setup
         self.product = json.loads((ROOT / "app" / "product.json").read_text("utf-8"))
+        if MAC:
+            self.product = app_side.allowed(self.product)
         self.version = self.product["version"]
         new_run = tomllib.loads((ROOT / "app" / "new_run.toml").read_text("utf-8"))
         pause = new_run["draft"]["max_sleep_seconds"] // 60
@@ -171,7 +178,8 @@ class Host:
         self.sign_in = chatgpt_sign_in.SignIn(
             plan, self.product["name"], self.cloud.known, self.models._fresh
         )
-        self.dictation = dictation.Dictation(data)
+        self.awake = app_side.Awake() if MAC else None
+        self.dictation = app_side.Dictation() if MAC else dictation.Dictation(data)
         self.workers: list = [self.models, self.dictation]
         self.application.not_ready = self.models.testing
         self.application.context = self.models.context
@@ -227,6 +235,8 @@ class Host:
     def add(self) -> list[str]:
         """Opens setup again beside the runs there are, to repair or to add something. What still
         works, or nothing: then it is open. No page of a run is there meanwhile."""
+        if MAC:
+            return [app_side.NO_SETUP]
         if not self._quitting.acquire(blocking=False):
             return ["the end of this program"]
         try:
@@ -262,7 +272,10 @@ class Host:
                 self.front.away = Away(self._runs_to_stop, self._any_run, self._life)
                 devices, entry = self._for_devices()
                 try:
-                    return self._serve(folder / "host.json")
+                    code = self._serve(folder / "host.json")
+                    if MAC and code == 0:  # (the icon in the menu bar may be no parent of this one)
+                        self._write(folder / "host.json", ended=True)
+                    return code
                 finally:
                     entry.close()
                     devices.close()
@@ -423,7 +436,7 @@ class Host:
         if re.fullmatch("[A-Za-z0-9_-]{43} [A-Za-z0-9_-]{43}", given):
             self.front.session, self.front.page_key = given.split()
 
-    def _write(self, file: Path) -> None:
+    def _write(self, file: Path, ended: bool = False) -> None:
         said = {
             "pid": os.getpid(),
             "created": power.identity(os.getpid())[0],
@@ -431,6 +444,8 @@ class Host:
             "key": self.front.key,
             "version": self.version,
         }
+        if ended:
+            said |= {"key": "", "ended": True}
         new = file.with_suffix(".new")
         new.write_bytes(b"")
         _close_empty(new, current_user())
@@ -537,7 +552,9 @@ class Host:
             forget, said = body.get("reason") == "uninstall", {"gone": True, "still": []}
             if not self.remote.withdraw(forget=forget) and (line := self.remote.stays()):
                 said["note"] = NOT_OUT + (
-                    f"To remove it, run this line in PowerShell as administrator: {line}"
+                    f"To remove it, run this line in Terminal: {line}"
+                    if MAC and forget
+                    else f"To remove it, run this line in PowerShell as administrator: {line}"
                     if forget
                     else "Open this program again and switch Remote Access off there: until then "
                     "another program on this PC could answer at that address."
@@ -580,6 +597,8 @@ class Host:
     def _has_machine(folder: Path) -> bool:
         """Whether this run's own stop reaches the machine that is there now."""
         s = _settings(folder)
+        if s.world == "sandbox":
+            return True
         named = power.VmPaths.for_life(s) if s.world == "vm" else None
         return named is not None and named.root == place.found(ROOT).machine
 
@@ -595,6 +614,8 @@ class Host:
             if self.front.setup is not None and not (self.data / "place.txt").exists():
                 return []
             return [unknown(f"{MACHINE}, because {here.problem}")]
+        if MAC:
+            return app_side.of_the_ai(works)
         if here.machine is None:
             return []
         vm = replace(power.VmPaths.at(here.machine), ssh_port=here.ssh_port)
@@ -786,7 +807,9 @@ class Host:
                     self._state, self._seq = now, self._seq + 1
                     self._changed.notify_all()
             wanted = now["working"] and self._keep_awake()
-            if wanted != awake:
+            if MAC:
+                self.awake.keep(bool(wanted))
+            elif wanted != awake:
                 ctypes.windll.kernel32.SetThreadExecutionState(AWAKE if wanted else AWAKE_END)
                 awake = wanted
             self._look_now.wait(LOOK_SECONDS)

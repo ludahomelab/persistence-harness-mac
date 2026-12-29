@@ -60,6 +60,7 @@ async function showModels(notice = "") {
     !row.cannot && el("span", { class: "card-actions" }, el("button", { type: "button", text: "Add…", "aria-label": `Add ${row.title}`, onclick: () => showReview({ offer: row.id }) }))),
   el("div", { class: "muted", text: [row.remark && row.remark[0].toUpperCase() + row.remark.slice(1), row.bytes_left ? `${gb(row.bytes_left)} to download` : "Already on this PC"].filter(Boolean).join(" · ") }), row.cannot ? el("div", { class: "notice", text: row.cannot }) : fitWords(row.fits));
   function show(now) {
+    if (now.no_engine) page.querySelector("#model-own")?.remove();         // (this program runs no model of its own)
     const at = document.activeElement?.getAttribute?.("aria-label"), focused = page.contains(document.activeElement);
     if (notice && !now.adding.length && said.textContent === notice) sayAt(said, "");        // (it is in the list now)
     redraw(jobs, now.adding, () => now.adding.map((row) => jobCard(row, act)));

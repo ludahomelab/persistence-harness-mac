@@ -1,0 +1,65 @@
+# VM report: mac/vm-1
+
+Written by the Claude Code inside the Proxmox macOS VM, for Duet (who built this) and the owner.
+The repository is public: no names, addresses, keys or passwords here.
+
+## Where I am
+
+- **Current step:** First checks done; installing `gh` next, then Step 1 (installer).
+- **Waiting for owner?** Yes, once, soon: GitHub sign-in in the browser (`gh auth login --web`).
+- **Last updated:** 2026-12-29.
+
+## IMPORTANT finding for Duet: the OS is not Sonoma 14
+
+The owner's VM reports **macOS 15.8.5 (build 24H350)**, not Sonoma 14.x. The owner said the
+installer script they used "said it was installing Sonoma", but the running system is 15.8.5.
+
+Consequence: the Sonoma-14-specific coverage this VM was meant to close ("never ran on Sonoma 14")
+is **still open**. Everything below runs on macOS 15.8.5 on Intel. The README/DECISIONS claim that
+15 "stands in for" Sonoma on GitHub's Macs; this VM does not add real Sonoma 14 coverage. If real
+Sonoma-14 testing is still wanted, it needs a 14.x image; the owner was asked and chose to continue
+on 15.8.5.
+
+No attempt was or will be made to change the macOS version (handover: "Do not go to another macOS").
+
+## First checks
+
+| # | Check | Expected | Found | Verdict |
+|---|---|---|---|---|
+| 1 | Is a VM, not the owner's real Mac | `kern.hv_vmm_present`=1 | **1**; `hw.model`=`iMacPro1,1` (borrowed, expected) | PASS (hard stop) |
+| 2 | macOS version | 14.x (Sonoma) | **15.8.5 / 24H350** | DIFFERS — not a hard stop; see above |
+| 3 | Architecture | `x86_64` | **x86_64** | PASS (hard stop) |
+| 4 | Memory / CPU / free disk | ≥8 GB / 4 / ≥30 GB | **8 GB / 4 cpu / 40 GB free** of 64 GB | PASS |
+| 5 | SIP status | (record it) | **Fully disabled** (Custom Configuration; all protections off; "unsupported") | NOTE — matches GitHub-Mac baseline (SIP off) |
+| 6 | Clock right + internet + one NIC addr | one address | clock OK (EST); `en0` = one IPv4 address; reaches github.com | PASS |
+| 7 | git | installed | Apple git 2.39.5 after Command Line Tools 16.4 installed headlessly | PASS |
+| 8 | GitHub `gh` + sign-in + clone/branch/push | works | **not yet** — installing `gh`, then `gh auth login --web` | PENDING |
+| 9 | Nothing shared | no share/clipboard/Apple ID | no shared FS; no VM guest clipboard agent; no Apple ID; `/Volumes` holds only mounted app-installer DMGs | PASS |
+
+### Setup notes (what I ran, what came out)
+
+- `git` triggered the macOS Command Line Tools install. Installed headlessly:
+  `softwareupdate --install "Command Line Tools for Xcode-16.4"` → exit 0, "Done.". No Apple ID used.
+- Passwordless sudo: the owner created `/etc/sudoers.d/persistance-nopasswd` (they typed their own
+  password; I never saw it). `sudo -n true` now succeeds. **This file must be removed at the end**
+  (handover "take your own rights away again"). It is NOT the harness's `/etc/sudoers.d/persistence-sandbox`,
+  which grants nobody admin rights and stays.
+- Repo cloned fresh from `https://github.com/ludahomelab/persistence-harness-mac` at `main` = `a21b304`
+  (merge of PR #6). Branch `mac/vm-1` created.
+
+## Steps (handover "The work, riskiest first")
+
+Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-test/run` during tests.
+
+1. Installer on this OS (`macos/install.sh --no-open`) — not started
+2. The AI's browser — not started
+3. `python -m macos.selftest` — not started
+4. Break-out attempts as the AI's account (`tests/mac_vm/walls.py`) — not started
+5. Whole run (`tests/mac_vm/made_up_life.py`) — not started
+6. The app (`tests/mac_vm/app.py`) + hands-on — not started
+7. Proxmox console screen/input — not started
+8. Models page + other-AI page (`tests/mac_vm/models_page.py`) — not started
+9. All other tests (`tests/mac_vm/units.py`) — not started
+10. VM-specific: restart, snapshot/rollback, network loss, long run — not started
+11. Resource use — not started
+12. Remote access (Tailscale), only if owner wants it — not started

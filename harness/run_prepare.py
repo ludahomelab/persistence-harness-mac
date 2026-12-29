@@ -14,7 +14,7 @@ from contextlib import nullcontext
 from dataclasses import replace
 from pathlib import Path
 
-from . import context_limits, context_size, internet_switch
+from . import context_limits, context_size, internet_switch, place
 from .config import MAIL_DELIVERIES, OLD_DOOR_KEYS, Settings, door_of_old
 from .draft_opening import saved_opening
 from .fixture_targets import direct
@@ -90,7 +90,7 @@ def _directory(parent: Path) -> tuple[int, int]:
             raise PreparationError("The preparation folder must be separate from existing runs.")
     if (parent / "run-drafts.db").exists():
         raise PreparationError("Use a dedicated folder outside draft storage.")
-    return info.st_dev, info.st_ino
+    return place.disk(info), info.st_ino
 
 
 def _publish(staged: Path, target: Path) -> None:

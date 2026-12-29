@@ -80,6 +80,9 @@ jobs:
       - name: Everything else that the page does
         if: "!cancelled() && matrix.what == 'app'"
         run: .venv/bin/python tests/mac_vm/every_page.py /Users/Shared/ph-test/run
+      - name: The runs after a restart
+        if: "!cancelled() && matrix.what == 'app'"
+        run: .venv/bin/python tests/mac_vm/restart.py /Users/Shared/ph-test/run
       - uses: actions/upload-artifact@v7
         if: always() && matrix.what == 'app'
         with:

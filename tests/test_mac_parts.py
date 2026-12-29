@@ -434,5 +434,45 @@ class FolderWindow(unittest.TestCase):
         self.assertIsNone(given[0](None))
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class AfterARestart(unittest.TestCase):
+    """macOS gives a disk another number at each start. The program took its own runs for those of another disk then."""
+
+    def test_the_same_file_is_known_again(self):
+        from harness import backup, run_library, run_prepare
+        from harness.world import runs
+
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            file, look = home / "a", (Path.lstat, Path.stat)
+            file.write_text("made up")
+
+            def seen():
+                return (run_library._identity(file), run_library._identity(home, directory=True), run_prepare._directory(home), backup._stamp(file), runs.Ledger(home)._identity())  # fmt: skip
+
+            class Later:
+                def __init__(self, info):
+                    self.info = info
+
+                def __getattr__(self, name):
+                    return getattr(self.info, name) + (name == "st_dev")
+
+            before = seen()
+            with mock.patch.object(Path, "lstat", lambda path: Later(look[0](path))), mock.patch.object(Path, "stat", lambda path, **how: Later(look[1](path, **how))):  # fmt: skip
+                self.assertEqual(seen(), before)
+            file.rename(home / "b")
+            file.write_text("made up")
+            self.assertNotEqual(run_library._identity(file), before[0])
+
+    def test_no_other_place_keeps_the_number_of_a_disk(self):
+        known = {"harness/place.py": 1, "harness/backup_places.py": 2, "harness/ownerview.py": 1}  # (the last two compare at one moment only)
+        found = {}
+        for part in ("app", "harness", "ui", "macos"):
+            for path in (ROOT / part).rglob("*.py"):
+                if count := path.read_text("utf-8").count(".st_dev"):
+                    found[path.relative_to(ROOT).as_posix()] = count
+        self.assertEqual(found, known)
+
+
 if __name__ == "__main__":
     unittest.main()

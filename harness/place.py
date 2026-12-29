@@ -61,6 +61,17 @@ def _full_path(value: str) -> bool:
     return ".." not in Path(value).parts
 
 
+def disk(info: os.stat_result) -> int:
+    """The number of a file's disk, where it goes on meaning the same disk. macOS and Linux number their
+    disks anew at each start, so there it says nothing about a file that was seen before one."""
+    return info.st_dev if sys.platform == "win32" else 0
+
+
+def made(info: os.stat_result) -> int | float | None:
+    """When a file was made, where the system knows it."""
+    return getattr(info, "st_birthtime_ns", None) or getattr(info, "st_birthtime", None)
+
+
 class PlaceError(Exception):
     """The place file could not be used."""
 

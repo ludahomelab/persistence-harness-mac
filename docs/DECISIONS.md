@@ -131,6 +131,10 @@ asked on the way; this is the place to disagree with one.
 - **A checkpoint holds the mind, the notes (`/memory`) and the messages, not the AI's home folder.** On Windows it
   holds the whole disk of the machine. Copying the home at every checkpoint would take much space on a
   small VM. A snapshot of the VM in Proxmox holds everything.
+- **A run is known by its folder, not by the number of its disk** (`disk()` in `harness/place.py`). macOS numbers its disks anew at
+  each start. The first restart of the owner's VM changed 16777223 to 16777224, and the page then opened no run any more. Now a file is
+  known by its own number and the time when it was made, which stay. A data folder from before this repair stays bound to the old
+  number, and the page does not open with it: put its `storage` folder aside. Nobody had one but the tests, so there is no way over.
 
 ## How it is tested
 

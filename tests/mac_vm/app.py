@@ -91,7 +91,8 @@ def main() -> int:
     began = time.monotonic()
     tell("/usr/bin/open", app)
     file = data / "host" / "host.json"
-    first = until(lambda: json.loads(file.read_text()), 90)
+    # (a program that was closed leaves its file behind, marked as ended: that one has an old key)
+    first = until(lambda: not (n := json.loads(file.read_text())).get("ended") and n, 90)
     if not check("a double-click starts the program", first, tell(*menu, "--state").stdout):
         print(tell("/bin/bash", "-c", f"tail -50 {data}/logs/*.log; log show --last 3m --predicate 'process == \"Python\"' --style compact | tail -30").stdout)
         return 1
@@ -134,6 +135,13 @@ def main() -> int:
             check("at login it opens hidden, and no run", plistlib.loads(entry.read_bytes())["ProgramArguments"][-1] == "--hidden")
 
     # ---- the window to choose a folder ------------------------------------------------------------------
+    # (once by itself, for what macOS says about it: a window with a fault stands there as well)
+    alone = subprocess.Popen([sys.executable, ROOT / "macos" / "choose_folder.py", "A test"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(4)
+    stayed = alone.poll() is None
+    alone.terminate()
+    said = alone.communicate()[1]
+    check("the window to choose a folder has no fault", stayed and not any(word in said for word in ("expecting void", "ValueError", "Traceback")), said[-1500:])
     answer = []
     asking = threading.Thread(target=lambda: answer.append(page.post("/api/models/choose")), daemon=True)
     asking.start()

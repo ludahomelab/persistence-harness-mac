@@ -254,6 +254,7 @@ class TheApp(unittest.TestCase):
             app = bundle.make("/Users/Shared/x y")
         about = plistlib.loads((app / "Contents" / "Info.plist").read_bytes())
         self.assertTrue(about["LSUIElement"])
+        self.assertIn("another computer in your network", about["NSLocalNetworkUsageDescription"])
         start = app / "Contents" / "MacOS" / about["CFBundleExecutable"]
         self.assertTrue(os.access(start, os.X_OK))
         self.assertIn("export PERSISTENCE_SUPPORT='/Users/Shared/x y'", start.read_text())

@@ -5,13 +5,25 @@ asked on the way; this is the place to disagree with one.
 
 ## The Mac it is made for
 
-- **macOS Sonoma 14 on Intel, in a VM.** That is what the owner's VM is. The installer also takes 15 and 26,
-  and Apple silicon, because nothing had to be given up for them.
+- **macOS 15 (Sequoia) on Intel, in a VM, is what it is made for.** The owner's first VM has 15.8.5, and they expect later ones to have it
+  too. It was planned as Sonoma 14, so the installer takes 14 as well, and 26 and Apple silicon, because nothing had to be given up for them.
+  **Sonoma was never tested.**
 - **No Apple ID, iCloud, App Store or developer account.** The program is loaded from GitHub and python.org.
   Its app is a folder that the installer makes on the Mac itself, so macOS has nothing to check.
-- **Sonoma gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing
+- **Should a VM have Sonoma: it gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing
   for Sonoma between September and mid December while 15 and 26 got theirs. So the VM should do
   nothing else, and stay behind Proxmox.
+- **Apple's System Integrity Protection is off in the VM, and the AI's walls do not lean on it.** It keeps even root from changing
+  macOS's own files, and everybody from [looking into its programs](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/RuntimeProtections/RuntimeProtections.html).
+  The AI's account is not root and has no way to become it. The account, the file rights, the sandbox and the filter do not need that protection.
+  GitHub's Macs have it off as well, so every attempt to break out was made in just that state. Two were added for it: taking
+  over a program that runs under the AI's account outside its sandbox, as some helpers of macOS do, and a program that signs Apple's
+  private rights to itself. All 50 held on macOS 15 and 26 (Intel). What is weaker: a fault in macOS that makes somebody root would then open macOS itself as well. So the VM
+  is the wall that counts in the end, and nothing of the owner's should be in it. With the protection on, nothing was tested.
+
+- **macOS 15 asks once whether the app may speak to the owner's network.** It has to, because the model is there. No program can
+  give itself that permission. So the app says in that window what it is for, and the page says where to allow it when a server nearby is not reached.
+  Apple recognises a program by its signature, and the app has none of Apple's. So it may ask again after an update of Python or of the app.
 
 ## The wall around the AI
 
@@ -35,6 +47,8 @@ asked on the way; this is the place to disagree with one.
   from python.org. It is checked by its sum before it is opened.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
+- **Every part is there ready made for Sonoma on Intel.** PyPI was asked for exactly that on December 29, 2026, with the
+  versions in use. The newest demand is numpy's: macOS 14.
 
 ## The AI's freedom inside the VM
 
@@ -117,10 +131,38 @@ asked on the way; this is the place to disagree with one.
 ## How it is tested
 
 - **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.
-  GitHub has no Sonoma any more, so 15 on Intel stands in for it. These are virtual machines too.
-  What they cannot show stays on the list for the real VM: Sonoma itself, Proxmox's screen and network
-  card, and macOS's questions for permission (System Integrity Protection is off on GitHub's Macs).
+  The first is what the owner's VM has, macOS 15 on Intel. GitHub has no Sonoma any more. These are virtual machines too.
+  What they cannot show stays on the list for the real VM: Proxmox's screen and network
+  card, and macOS's questions for permission. System Integrity Protection is off on them, as in the VM.
 - **With a made-up model.** No real model, key or paid service was used.
+
+## The Mac version of bricehoehn
+
+On December 28, 2026, while this one was nearly done, bricehoehn put a Mac app into the original project (version 1.2.2,
+`7c9fdb8`, eight commits after `4dc1f2d`; `MACOS.md` and `macos/` there). It was read, not merged.
+
+- **It does not replace this one.** It is built for Apple silicon only: its Python, its parts and its virtual machine are
+  arm64. Its AI works in a Debian Linux VM under QEMU with Apple's hypervisor, which a macOS VM on an Intel Proxmox cannot
+  run. Here the macOS VM itself is the AI's machine.
+- **What both found, each for itself:** a hard end of a connection needs its two numbers in another form off Windows
+  (`cut_off()`), and a gentle stop has to wait a moment for the program that watches over the run. The second repair is nearly the
+  same text there and here.
+- **Nothing of its code was taken.** The window and the menu (`main.swift`, `Onboarding.swift`, `LocalUpdates.swift`) are in
+  Swift, and need Apple's compiler on the owner's Mac or a signed download. The menu here is Python and needs neither. Its
+  `macproc.py` looks after QEMU and needs one more package (`psutil`) for what the kernel is asked directly here. Its tests
+  are for its own package.
+- **A thought worth having later:** its page stands in a window of its own instead of the browser.
+- **The two `macos/` folders have no file name in common**, so they can lie in one folder. The clash is elsewhere: both put
+  "on a Mac, do this" into the same places of `app/front.py`, `app/setup.py`, `harness/owner.py`, `harness/place.py`, `harness/power.py`,
+  `vm/egress_proxy.py`, `ui/life.py`, `ui/managed.py` and `scripts/emergency_runner.py`. When it comes in here, those places have
+  to ask which of the two kinds a Mac is: one with a sandbox (`world = "sandbox"`) or one with QEMU. Nine files clash for
+  this reason, and four more (`app/setup_work.py`, `app/machine.py`, `vm/build/install.py`, `vm/start.ps1`) clash with
+  the ludahomelab Windows version already.
+- **It should come in through the Windows version**, like every other change: first merged there, then here.
+- **One repair in it is for Windows:** `df765f8` and `98e7a7f`. Repair no longer counts runs in Trash and no longer loads a
+  model that was removed. A Mac has no setup and no models of its own, so it was not taken alone.
+
+Both are under the Apache License 2.0, and bricehoehn is named as the maker in the README.
 
 ## Working in this repository
 

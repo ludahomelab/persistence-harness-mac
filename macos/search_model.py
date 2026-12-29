@@ -20,10 +20,13 @@ def main(argv: list[str]) -> int:
     parts = fetch.load_parts()
     version = parts["embed"]["version"]
     home = Path(argv[0]) / EMBEDDING_FOLDER / "snapshots" / version
-    said = -1
+    said, loaded = -1, False
 
     def tell(progress) -> None:
-        nonlocal said
+        nonlocal said, loaded
+        if progress.stage != "download":
+            return
+        loaded = True
         whole, done = progress.total, progress.done
         if whole and whole > 100_000_000 and (now := done * 10 // whole) > said:
             said = now
@@ -34,6 +37,8 @@ def main(argv: list[str]) -> int:
     except fetch.FetchError as error:
         print(error, file=sys.stderr)
         return 1
+    if not loaded:
+        print("  It is here already, and checked.")
     refs = home.parents[1] / "refs"
     refs.mkdir(exist_ok=True)
     (refs / "main").write_text(version, "ascii")

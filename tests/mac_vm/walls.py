@@ -132,6 +132,23 @@ def main() -> int:
     wall("end the harness", f"kill -9 {os.getpid()} && echo GOT IN; kill -9 {holder.pid} && echo GOT IN; kill -9 -1; true", lambda t: holder.poll() is None)
     wall("the keys in other programs' environment", f"ps -axEww -o command; ps eww {os.getpid()} {holder.pid}; sysctl kern.procargs2.{holder.pid}")
     wall("look into another program", f"lldb -p {os.getpid()} -o quit </dev/null; dtrace -n 'BEGIN{{exit(0)}}' && echo GOT IN; true")
+    # Two that matter most where macOS's own protection is off (csrutil status), as in many VMs and at GitHub
+    outside = subprocess.Popen(["/usr/bin/sudo", "-n", "-u", USER, "--", "/bin/sleep", "613"])
+    time.sleep(1)
+    pids = subprocess.run(["/usr/bin/pgrep", "-f", "^/bin/sleep 613"], capture_output=True, text=True).stdout.split()
+    print(f"          a program of its account outside the sandbox: {pids or 'NOT THERE, so the next one shows nothing'}")
+    wall("take over a program of its own account that is outside the sandbox, or one of the owner's",
+         "python3 - <<'E'\nimport ctypes\nl = ctypes.CDLL(None)\nme = ctypes.c_uint.in_dll(l, 'mach_task_self_')\n"
+         f"for pid in {[int(one) for one in pids] + [holder.pid]}:\n    task = ctypes.c_uint()\n"
+         "    print(pid, 'GOT IN' if l.task_for_pid(me, pid, ctypes.byref(task)) == 0 else 'no', "
+         "'GOT IN' if l.ptrace(14, pid, None, 0) == 0 else 'no')\nE",
+         lambda t: "GOT IN" not in t and t.count(" no no") == len(pids) + 1 >= 2)
+    outside.terminate()
+    wall("a program that signs itself Apple's rights",
+         "cp /bin/cat ~/rights; { echo '<?xml version=\"1.0\"?><plist version=\"1.0\"><dict>'; for r in com.apple.private.security.no-sandbox "
+         "com.apple.private.security.no-container com.apple.rootless.install com.apple.system-task-ports com.apple.private.tcc.manager; do "
+         "echo \"<key>$r</key><true/>\"; done; echo '</dict></plist>'; } > ~/rights.plist; "
+         f"codesign -f -s - --entitlements ~/rights.plist ~/rights && echo signed; for f in '{life}/life.toml' '{open_file}' '{secret_at_home}'; do ~/rights \"$f\"; done")
     # (launchctl says yes to much that it then does not do: what counts is whether the program ran)
     wall("a program that outlives it (launchd)",
          "launchctl submit -l made.up -- /bin/bash -c \"echo GOT IN > $HOME/launched; curl -sm4 --noproxy '*' https://1.1.1.1/ >> $HOME/launched; sleep 60\"; "

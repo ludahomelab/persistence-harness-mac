@@ -6,6 +6,7 @@ name: Mac
 on:
   push:
     branches: ["mac/**"]
+    paths-ignore: ["docs/**"]  # (reports and papers alone need no Mac)
   workflow_dispatch:
 
 permissions:

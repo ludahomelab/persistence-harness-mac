@@ -262,6 +262,10 @@ and add it again.
 The other computer has to let this Mac in: its server must listen on the network, not only on
 127.0.0.1, and its firewall must allow the port.
 
+From macOS 15 on, macOS asks once whether "Persistence Harness" may find devices on your local
+network. Click "Allow". Without it, no model in your network is reached. To change it later, open
+System Settings, "Privacy & Security", "Local Network".
+
 ## How do I use a cloud model?
 
 A cloud model works on the computers of a company, not on your Mac. You need an account

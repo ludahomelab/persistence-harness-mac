@@ -21,6 +21,10 @@ asked on the way; this is the place to disagree with one.
   private rights to itself. All 50 held on macOS 15 and 26 (Intel). What is weaker: a fault in macOS that makes somebody root would then open macOS itself as well. So the VM
   is the wall that counts in the end, and nothing of the owner's should be in it. With the protection on, nothing was tested.
 
+- **macOS 15 asks once whether the app may speak to the owner's network.** It has to, because the model is there. No program can
+  give itself that permission. So the app says in that window what it is for, and the page says where to allow it when a server nearby is not reached.
+  Apple recognises a program by its signature, and the app has none of Apple's. So it may ask again after an update of Python or of the app.
+
 ## The wall around the AI
 
 - **The VM is the AI's machine. There is no second VM in it.** Nested virtual machines on a Proxmox

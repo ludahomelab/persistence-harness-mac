@@ -5,9 +5,8 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. The scripts that are double-clicked work too. A run of some hours (step 10) is on.
-- **Waiting for owner?** Not now. Later for the owner: the local network window, step 7, and Shutdown, Start and snapshots in Proxmox. The owner allowed restarts of the VM.
-  They come after the run of some hours.
+- **Current step:** Steps 1 to 6, 8 and 9 pass, and of step 10 the long run, the loss of the network and the restart. **Please look at fault 7 first.**
+- **Waiting for owner?** Yes: allow the notices, the local network window, step 7 (Proxmox's Console), and Shutdown, Start and a snapshot in Proxmox.
 - **Last updated:** 2026-12-29.
 
 ## For Duet: seven faults of the program, found and repaired here
@@ -48,7 +47,9 @@ The repository is public: no names, addresses, keys or passwords here.
    **Then still not seen.** macOS files it under Script Editor, which was never allowed to show any here, and
    does not ask: "com.apple.ScriptEditor2 needs a valid url to ask permissions, none found", `visibility: []`. So the words in `macos/menu.py`,
    "It needs no yes for this app alone", are not right on macOS 15.8.5. **With Duet's `macos/notice.py` macOS now asks:** "Persistence Harness"
-   Notifications, with the app's picture. The owner's answer, a notice after it and a click on one are still to be tested.
+   Notifications, with the app's picture. The question was not answered before the
+   VM was restarted. **After that macOS does not ask again**, and a notice sent by hand was not shown. Then only "System Settings", "Notifications" helps, as HOW-TO-MAC says.
+   A notice after a yes, and a click on one, are still to be tested. For Duet: the page could say so when notices are not allowed.
 6. **The Terminal window never closed by itself** after Install and Emergency stop: the same word in `macos/terminal.sh`. Repaired in the same way.
    Checked by the list of windows: with the old text the window stays, with the new one it closes after about 2 seconds, also with
    the real "Emergency stop". After a fault it stays, as it should. "Install" itself was not double-clicked again.
@@ -178,7 +179,7 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
      pictures are not in the repository, as they show the owner's screen.
 7. Proxmox console screen/input — not started
 8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.
-9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`. With all four repairs, in three parts: 291 tests, `OK`, 2 skipped. With repair 7: 301 tests, `OK`, 2 skipped.
+9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`. With all four repairs, in three parts: 291 tests, `OK`, 2 skipped. With repair 7: 301 tests, `OK`, 2 skipped. With `main` up to pull request 10 merged: 307 tests, `OK`, 2 skipped.
    Before that, three whole sets ran at once by my mistake. Two passed, one had a failure whose name was lost when I ended it.
    With the repairs, all passed again but one: `test_peer_runs.InRealTime` ran out of time beside the app test. Alone it passed three times of three.
    Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
@@ -197,7 +198,11 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
       failed (after 1, 2 and 4 minutes), and at 06:29 "the model server answered again after 7m". So it can take some minutes after the network is back,
       as the waits grow. The run then went on, with a reply each minute until 06:43. The internet answered this VM again more than a minute after `up`.
     - **Restart with a run at work (06:43) - FAILED, then repaired (fault 7).** The VM was restarted, not by me. As expected no run started by itself, and the app
-      did not open (not switched on). Nothing was left as the AI's account. Then the run could not be opened. To be repeated with the repair.
+      did not open (not switched on). Nothing was left as the AI's account. Then the run could not be opened.
+    - **Restart again, with the repair and "Open at login" on - PASS, two times.** A fresh folder (installed with `macos/install.sh`) and a run at work. First my own
+      `shutdown -r` at 06:52, then a clean restart at 07:09 that was not mine. The volume's number was another one again (16777224, then 16777222). The app came
+      by itself, 17 seconds after the VM's start, hidden, and no run started by itself. The archive was whole. Start went on, and the AI
+      read its note and its file from before. So "Open at login" is tested with a real sign-in too (an automatic one).
 11. Resource use, measured once with a made-up run at work: the harness's Python and the made-up model server together 1.7 GB, the AI's browser 0.2 GB,
     Safari 1.2 GB, Claude 1.2 GB. On disk: `.venv` 0.3 GB, the search model 1.2 GB, the AI's browser 0.2 GB. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
     browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.

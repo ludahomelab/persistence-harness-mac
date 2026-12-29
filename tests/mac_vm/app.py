@@ -153,6 +153,13 @@ def main() -> int:
         tell("/bin/kill", one)
     asking.join(20)
 
+    def saved(what: str) -> None:
+        """As "Checkpoint" on the page does it, until it says how it ended."""
+        status, began = page.post("/api/checkpoints", {"run_id": page.get("/api/checkpoints")[1].get("run_id"), "name": what})
+        ended = until(lambda: "work" in (n := page.get("/api/checkpoints")[1]) and not n["work"] and n, 180) or {}
+        good = status in (200, 202) and (not began.get("work") or (ended.get("result") or {}).get("ok"))
+        check(what, good and what in json.dumps(ended), (status, began, json.dumps(ended)[-1500:]))
+
     # ---- a model and a run, from the page -----------------------------------------------------------------
     status, said = page.post("/api/models/server", {"url": url, "key": "", "model": "", "context": None})
     done = until(lambda: (n := page.get("/api/models/list")[1]["server"])["state"] in ("done", "failed") and n, 180)
@@ -200,8 +207,16 @@ def main() -> int:
     steps(shell("echo after-$((2+3))"), shell("sleep 200"))
     until(lambda: page.post("/api/power/start")[0] == 200, 40, 2)
     check("Start after an emergency stop", until(lambda: heard("after-5"), 120), mind.log[-1:])
+    saved("a checkpoint of the run at work")
+    check("and it goes on working", until(lambda: page.get("/api/checkpoints")[0] == 200 and sandbox_world.programs(), 30))
     done = tell(ROOT / "macos" / "emergency-stop.sh")
     check("the emergency stop that is double-clicked", done.returncode == 0 and quiet(), done.stdout)
+
+    # ---- what keeps a run safe --------------------------------------------------------------------------------------
+    saved("a checkpoint of the stopped run")
+    status, said = page.post("/api/backups/verify")
+    said = until(lambda: (n := page.get("/api/backups")[1]).get("checking_since") is None and n.get("check") and n, 180) or page.get("/api/backups")
+    check("its newest backup is checked and good", type(said) is dict and said["check"]["outcome"] == "passed", (status, said))
 
     # ---- the background part, the icon and Quit -----------------------------------------------------------------
     steps(shell("echo later-$((3+3))"), shell("sleep 200"))

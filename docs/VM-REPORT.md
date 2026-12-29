@@ -5,7 +5,7 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1-3 pass on macOS 15.8.5. Step 4: the original file passes, my extra tries are open. Step 5 is next.
+- **Current step:** Steps 1-3 and 5 pass on macOS 15.8.5. Step 4: the original file passes, my extra tries are paused. Now: a second install, then the automatic parts of steps 6, 8 and 9.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
@@ -97,7 +97,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - **A permission window appeared during the second run, and the owner approved it.** It was about network access. The owner
      thinks that it was Python, and knows the same window from installs on a Windows machine. macOS's log did not
      show which program asked, so this is not confirmed. The handover expects no such window.
-5. Whole run (`tests/mac_vm/made_up_life.py`) — not started
+5. **Whole run (`tests/mac_vm/made_up_life.py`) - PASS.** `0 failed`, 26 checks, exit 0, with the made-up model. Start, work, gentle
+   stop, start again, emergency stop ("within ten seconds"), the model's server gone and back, an end by force, and no key in any log.
+   - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
 6. The app (`tests/mac_vm/app.py`) + hands-on — not started
 7. Proxmox console screen/input — not started
 8. Models page + other-AI page (`tests/mac_vm/models_page.py`) — not started

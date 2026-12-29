@@ -49,3 +49,4 @@ The app layer (`app/`, `ui/`) follows the places where the Linux version asks wh
 | What was wrong | For whom | Repaired in |
 |---|---|---|
 | A connection that has to be cut hard was closed softly instead, because its two numbers were given in Windows' form. | Linux | `cut_off()` in `vm/egress_proxy.py` |
+| The AI's commands could open its own model's server when that stands on the internet. Without the key nothing can be done there, but only the harness is meant to reach it. | Windows, Linux | `--model-host` in `vm/egress_proxy.py`, `also` in `vm/relay_wall.py`; each version still has to pass the address |

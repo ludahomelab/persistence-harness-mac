@@ -9,7 +9,10 @@ the place they go through.
 The store of the connections (peer.db) is where the relays stand, so nobody has to tell the filter: it
 looks there, before each connection. (It takes less than a thousandth of a second. Whether the file has
 changed cannot be told by its time and size: two changes in one moment look like one.) What it knows of
-a relay is refused by its name and by every address that name has, whatever the port."""
+a relay is refused by its name and by every address that name has, whatever the port.
+
+The same holds for the server of the run's own model, where the filter is told of it (--model-host): on the
+internet it would be a public address like any other, too."""
 
 from __future__ import annotations
 
@@ -52,30 +55,31 @@ class RelayWall:
     """`lookup`(name) gives the addresses a name has now, or raises OSError."""
 
     def __init__(self, file: Path | None, lookup: Callable[[str], Iterable[str]],
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, also: Iterable[str] = ()):
         self.file, self.lookup, self.clock = file, lookup, clock
-        self.hosts: frozenset[str] = frozenset()
+        self.also = frozenset(_plain(host) for host in also if host)
+        self.hosts: frozenset[str] = self.also
         self.problem = ""  # why it is not known which relays there are
         self._asked: dict[str, float] = {}
         self._had: dict[str, dict[str, float]] = {}
         self._lock = threading.Lock()
 
     def _look(self) -> None:
-        if not self.file.is_file():  # never connected
-            self.hosts, self.problem = frozenset(), ""
+        if self.file is None or not self.file.is_file():  # never connected
+            self.hosts, self.problem = self.also, ""
             return
         with contextlib.closing(
             sqlite3.connect(f"{self.file.as_uri()}?mode=ro", uri=True, timeout=2.0)
         ) as db:
             made = db.execute("SELECT 1 FROM sqlite_master WHERE name='relays'").fetchone()
             urls = [row[0] for ask in ASKS for row in db.execute(ask)] if made else []
-        self.hosts = frozenset(_plain(host) for url in urls if (host := urlsplit(url).hostname))
+        self.hosts = self.also | {_plain(host) for url in urls if (host := urlsplit(url).hostname)}
         self.problem = ""
 
     def ready(self, again: bool = False) -> None:
         """Before anything is let out: which relays there are now, and where each new one is. `again`:
         also where the known ones are, since a name can move. Call it off the event loop."""
-        if self.file is None:
+        if self.file is None and not self.also:
             return
         with self._lock:
             try:

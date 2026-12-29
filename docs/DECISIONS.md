@@ -36,6 +36,22 @@ asked on the way; this is the place to disagree with one.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
 
+## The model
+
+- **Anywhere: this Mac, a number in the home network, or https to any place.** The rules for addresses are
+  those of the other versions (`harness/endpoint.py`, `harness/cloud.py`): without encryption nothing goes to a
+  name, because a name could lead out of the network.
+- **No address is assumed.** The first Mac port asked 127.0.0.1:8000. In a VM without a graphics card there is
+  no model at that place.
+- **The size of the context is the one the server names**, read from the same three fields as on the page, or
+  the one the owner gives. The first Mac port knew one of the three and otherwise took the smallest size
+  without a word.
+- **A paid model goes through the cloud path**, with its prices and its daily limit. It is off until the owner
+  adds one with a key.
+- **The AI's own commands do not reach its model's server, wherever it stands.** At home it is behind the
+  filter's walls. For one on the internet the filter is told its name (`--model-host`) and refuses the name and
+  its addresses, as it does with Link's relays.
+
 ## How it is tested
 
 - **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.

@@ -202,6 +202,7 @@ def left_out_why(rel: str, is_dir: bool) -> str | None:
             "data/backups": "the daily copies of life.db (harness/backup.py), copies themselves",
             "data/mailbox/uploads": "files the owner has begun to send, with no message yet",
             "data/vectors": "the search vectors' file, rebuilt from life.db at the harness's start",
+            "sandbox": "on a Mac: the AI's own home folder and its browser. They stay as they are",
         }.get(rel)
     if re.fullmatch(
         r"data/recall-shadow(-[1-9][0-9]?)?\.f16", rel

@@ -5,8 +5,9 @@ asked on the way; this is the place to disagree with one.
 
 ## The Mac it is made for
 
-- **macOS 15 (Sequoia) on Intel, in a VM.** That is what the owner's VM turned out to be: 15.8.5. It was planned as
-  Sonoma 14, so the installer takes 14 too, and 26 and Apple silicon, because nothing had to be given up for them. **Sonoma was never tested.**
+- **macOS 15 (Sequoia) on Intel, in a VM, is what it is made for.** The owner's first VM has 15.8.5, and they expect later ones to have it
+  too. It was planned as Sonoma 14, so the installer takes 14 as well, and 26 and Apple silicon, because nothing had to be given up for them.
+  **Sonoma was never tested.**
 - **No Apple ID, iCloud, App Store or developer account.** The program is loaded from GitHub and python.org.
   Its app is a folder that the installer makes on the Mac itself, so macOS has nothing to check.
 - **Should a VM have Sonoma: it gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing

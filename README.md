@@ -12,8 +12,9 @@ your network, or at a company if you want that.
 
 ## What it needs
 
-- **macOS 14 (Sonoma) or later**, on an Intel or an Apple processor. It was made for macOS 15 (Sequoia) on Intel,
-  as a virtual machine under Proxmox. Sonoma was never tried. This page begins where macOS runs already.
+- **macOS 15 (Sequoia) on an Intel processor**, as a virtual machine under Proxmox. That is what it is made for and tested
+  most. It also ran on macOS 26, and on Apple silicon. It installs on macOS 14 (Sonoma), where nobody has tried it.
+  This page begins where macOS runs already.
 - **8 GB of memory and 4 processors.** The program itself takes about 0.8 GB. The rest is for macOS, the
   browser and what the AI starts.
 - **64 GB of disk.** The program takes about 2.5 GB of it, with the AI's own browser and the model that searches its archive.

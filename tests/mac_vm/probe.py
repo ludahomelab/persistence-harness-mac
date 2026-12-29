@@ -3,8 +3,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT / "tests"), str(ROOT), str(ROOT / "tests" / "mac_vm")]
 from ui import lessons
-old = lessons.Lessons.interrupt if hasattr(lessons, "Lessons") else None
-cls = next(c for c in vars(lessons).values() if isinstance(c, type) and "interrupt" in vars(c))
+cls = lessons.LessonJob if hasattr(lessons,'LessonJob') else next(c for c in vars(lessons).values() if isinstance(c, type) and 'interrupt' in vars(c))
 real = cls.interrupt
 def interrupt(self, why, wait=lessons.END_SECONDS):
     t = time.monotonic(); thread = self._thread

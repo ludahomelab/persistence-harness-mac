@@ -5,7 +5,7 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1–3 PASS on macOS 15.8.5. Running Step 4 (break-out attempts) next.
+- **Current step:** Steps 1-3 pass on macOS 15.8.5. Step 4: the original file passes, my extra tries are open. Step 5 is next.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
@@ -71,7 +71,21 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    IP, 127.0.0.1, private ranges, Tailscale ranges, link-local, multicast, port 25,
    and `[::1]`; allows example.com through; stops passing traffic when switched off; logs destinations.
    Sandbox profile opens exactly one outbound (the filter) and denies the rest.
-4. Break-out attempts as the AI's account (`tests/mac_vm/walls.py`) — running next
+4. **Break-out attempts (`tests/mac_vm/walls.py`): the file as it is on `main` PASSES. My own extra tries are NOT finished.**
+   - Unchanged file, whole run: `{"held": 48, "broken": [], "works": 16, "missing": []}`, exit 0.
+   - 12 extra tries were run once. They are not committed, because some of the checks are not good enough yet:
+     - Refused, as the output shows: changing the browser's marker, writing a sudo rule, `newgrp` and `su`, the owner's
+       Mail and Messages folders, the gateway's port 8006, DNS and proxy settings, another program's memory,
+       the printer service, attaching a disk image. The AI's account is still no administrator, and no sudo rule was added.
+     - One said `BROKEN` (looking for a secret in the list of programs). It is a false alarm: `grep` found the word in
+       its own command line. The check has to be written differently.
+     - Several would say `held` whatever happens, because their commands never print the word that is looked for.
+       The refusals above were read from the output by hand, not proven by the check.
+   - To look at, for Duet: as the AI's account, `launchctl print` of the owner's session began to answer (`gui/501 = {`), and
+     `arp -an` gave two lines, which were counted and not read. Both would be information only. Neither gave access to anything.
+   - **A permission window appeared during the second run, and the owner approved it.** It was about network access. The owner
+     thinks that it was Python, and knows the same window from installs on a Windows machine. macOS's log did not
+     show which program asked, so this is not confirmed. The handover expects no such window.
 5. Whole run (`tests/mac_vm/made_up_life.py`) — not started
 6. The app (`tests/mac_vm/app.py`) + hands-on — not started
 7. Proxmox console screen/input — not started

@@ -61,8 +61,9 @@ If one step cannot be done, write down why and go on with the next.
 
 Show the owner one short table of these. Stop only if the first or the third is wrong.
 
-1. It is the VM and not another Mac of the owner: `sysctl -n kern.hv_vmm_present` says 1, and `system_profiler SPHardwareDataType` shows no Mac that the owner
-   uses for other things.
+1. It is the VM and not a real Mac of the owner: `sysctl -n kern.hv_vmm_present` says 1. The name of the Mac model says nothing, as
+   a VM shows a borrowed one, such as iMac Pro. If it says 0, or if there are personal files or an Apple ID on it, ask the owner
+   whether this is the VM, and wait for the answer.
 2. `sw_vers` says 14.x. Later repairs of Sonoma are welcome: `softwareupdate --list`. Do not go to another macOS.
 3. `uname -m` says `x86_64`.
 4. At least 8 GB of memory (`sysctl -n hw.memsize`), 4 processors, and 30 GB of free disk (`df -h /System/Volumes/Data`).

@@ -237,6 +237,7 @@ class HowItIsStarted(unittest.TestCase):
                 self.assertEqual(bundle.information("1")["LSArchitecturePriority"], [machine])
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
 class TheApp(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

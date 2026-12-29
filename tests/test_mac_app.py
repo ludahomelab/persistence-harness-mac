@@ -1,11 +1,14 @@
 """The Mac's app and the icon in the menu bar, without a screen: who may speak to the page's program, how the
 background part is found, started and ended, the app's folder, and opening at login."""
 
+import base64
+import hashlib
 import json
 import os
 import plistlib
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -17,7 +20,7 @@ from unittest import mock
 
 UNIX, MAC = sys.platform != "win32", sys.platform == "darwin"
 if UNIX:
-    from macos import app_side, back_host, bundle, computer, login_item, neighbours
+    from macos import app_side, back_host, bundle, computer, login_item, neighbours, signing
     from macos.back_host import DOWN, OVER, READY, STARTING, BackHost, NoAnswer
 
 
@@ -200,6 +203,29 @@ class TheBackgroundPart(unittest.TestCase):
         with self.assertRaises(NoAnswer):
             self.host.ask("GET", "/host/state")
         self.assertEqual(heard, [])
+
+
+@unittest.skipUnless(UNIX, "not on Windows")
+class Signatures(unittest.TestCase):
+    """For notices on the owner's phone. (On Linux by its own openssl, which reads the same words.)"""
+
+    def test_what_it_signs_is_good(self):
+        key, other, digest = signing.new(), signing.new(), hashlib.sha256(b"made up").digest()
+        made = signing.sign(key, digest)
+        self.assertEqual((key[:8], len(key), len(made)), (signing.HEAD, 104, 64))
+        for signer, good in ((key, True), (other, False)):
+            with tempfile.TemporaryDirectory() as folder:
+                whole = b"".join(b"\x02" + bytes([len(n)]) + n for n in (self.number(made[:32]), self.number(made[32:])))
+                public = bytes.fromhex("3059301306072a8648ce3d020106082a8648ce3d030107034200") + b"\x04" + signer[8:72]
+                Path(folder, "s").write_bytes(b"\x30" + bytes([len(whole)]) + whole)
+                Path(folder, "k").write_text("-----BEGIN PUBLIC KEY-----\n" + base64.encodebytes(public).decode() + "-----END PUBLIC KEY-----\n")
+                done = subprocess.run([signing.OPENSSL, "pkeyutl", "-verify", "-pubin", "-inkey", f"{folder}/k", "-sigfile", f"{folder}/s"],
+                                      input=digest, capture_output=True)  # fmt: skip
+                self.assertEqual(b"Success" in done.stdout, good, done)
+
+    def number(self, raw):
+        short = raw.lstrip(b"\0")
+        return b"\0" + short if short[0] & 128 else short
 
 
 @unittest.skipUnless(UNIX, "not on Windows")

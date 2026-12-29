@@ -36,6 +36,24 @@ asked on the way; this is the place to disagree with one.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
 
+## The AI's freedom inside the VM
+
+- **No limit on time or size, unless the owner switches one on.** The first Mac port ended every program after 5
+  minutes of processor time and every file at 1 GB. Both are now switches under "Settings" and off. The
+  time a command may take is still the harness's own rule, as on Windows.
+- **It installs what it likes, in its own home.** Python packages with `pip`, and other programs with `micromamba`
+  (conda-forge), which is one file, needs no administrator and no compiler, and still makes programs for
+  Intel. Homebrew in a private folder was looked at and left out: Homebrew itself calls that unsupported, it would
+  build nearly everything on an Intel Mac from source, and its Intel support ends in September 2027.
+- **A browser it can click in, and no desktop.** macOS gives a screen only to the account that is signed in, and
+  letting the AI into the owner's screen would open the page and every program of the owner to it. Its
+  own Chrome runs without a window, in its account and sandbox. The `desktop` tool takes pictures of it, clicks,
+  types and scrolls. It needs Google Chrome in Applications. Safari cannot be driven this way.
+- **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
+  not allowed in a sandbox, and `setsid` does not exist there.
+- **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,
+  the stops and the page. `tests/mac_vm/walls.py` tries to get out in about fifty ways and says what became of each.
+
 ## The model
 
 - **Anywhere: this Mac, a number in the home network, or https to any place.** The rules for addresses are

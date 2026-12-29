@@ -123,7 +123,7 @@ def main() -> int:
                               ("settings.js", "power.js", "remote.js", "storage.js", "app.js", "models.js", "run.js", "whole.js")}}.items()}  # fmt: skip
     check("the page speaks of a Mac", not any(left.values()), {n: v for n, v in left.items() if v})
     for path in ("/api/app", "/api/remote", "/api/devices", "/api/notices", "/api/storage", "/api/app/backups", "/api/peer", "/api/runs"):
-        status, said = page.get(path, run=path not in ("/api/storage", "/api/app/backups", "/api/runs"))
+        status, said = page.get(path)
         check(f"the page's {path}", status == 200, (status, said))
     status, said = page.get("/api/app")
     check("nothing is missing after the installer", said.get("repair") == [], said)
@@ -161,13 +161,15 @@ def main() -> int:
         check(what, good and what in json.dumps(ended), (status, began, json.dumps(ended)[-1500:]))
 
     # ---- a model and a run, from the page -----------------------------------------------------------------
+    before = [row["id"] for row in page.get("/api/models/list")[1]["models"]]  # (of an earlier test in this folder: its server is gone)
     status, said = page.post("/api/models/server", {"url": url, "key": "", "model": "", "context": None})
     done = until(lambda: (n := page.get("/api/models/list")[1]["server"])["state"] in ("done", "failed") and n, 180)
     check("a model server in the network is tested and taken into the list", done and done["state"] == "done", (status, said, done))
     status, listed = page.get("/api/models/list")
     check("the page says that no model runs here by itself", listed.get("no_engine"), listed)
     print("        models:", [row.get("name") for row in listed.get("models", listed.get("entries", []))])
-    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    model = next((row for row in listed["models"] if row["id"] not in before), {})
+    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True, "model": {name: model.get(name) for name in ("id", "revision")}}})
     if not check("a run with an account of its own can be made", status == 200, (status, said)):
         return 1
     steps(shell("echo made-up-$((40+2)); id -un; echo kept > /memory/kept.txt"),
@@ -177,7 +179,7 @@ def main() -> int:
     check("it is started from the page", status in (200, 202), (status, said))
     one = until(lambda: heard("made-up-42"), 180)
     if not check("its AI works, as its own account", one and "persistence-sandbox" in one,
-                 (one, page.get("/api/runs/start", False), json.dumps(page.post("/api/power/start-progress"))[-1500:])):
+                 (one, page.get("/api/runs/start"), json.dumps(page.post("/api/power/start-progress"))[-1500:])):
         print(tell("/bin/bash", "-c", f"tail -40 {data}/logs/*.log {data}/storage/prepared/*/data/harness-log.txt {data}/storage/prepared/*/data/ALERT.txt").stdout)
     two = until(lambda: heard("web "), 60) or ""
     check("its AI reaches the web, and neither the page nor the model", "web 200 no page" in two and f"not allowed: {here}" in two, two)

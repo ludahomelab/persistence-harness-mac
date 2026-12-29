@@ -93,7 +93,7 @@ def models(page: Page, here: str) -> None:
     files = [p for p in Path(os.environ["PERSISTENCE_SUPPORT"]).rglob("*") if p.is_file() and p.stat().st_size < 5e6]
     check("the key stands in no file as it is, but the one that is for keys",
           all(p.stat().st_mode & 0o077 == 0 for p in files if KEY.encode() in p.read_bytes()), files)  # fmt: skip
-    check("the key is never shown", KEY not in json.dumps([page.get("/api/models/list"), page.get("/api/runs", False)]))
+    check("the key is never shown", KEY not in json.dumps([page.get("/api/models/list"), page.get("/api/runs")]))
 
     # ---- a run that chooses one, and changes to another
     pick = lambda row: {"id": row["id"], "revision": row["revision"]}  # noqa: E731
@@ -105,20 +105,20 @@ def models(page: Page, here: str) -> None:
         two.mind.steps = [{"say": "I am here."}]
         status, said = page.post("/api/runs/start", run | {"stop": None})
         check("it starts", status in (200, 202), (status, said))
-        check("it thinks with that model", until(lambda: [row for row in two.mind.log if row["model"] == "made-up-a"], 120), (two.mind.log[-1:], page.get("/api/runs/start", False)))
+        check("it thinks with that model", until(lambda: [row for row in two.mind.log if row["model"] == "made-up-a"], 120), (two.mind.log[-1:], page.get("/api/runs/start")))
         page.enter()
-        until(lambda: page.get("/api/runs/start", False)[1]["state"] != "working", 60)
+        until(lambda: page.get("/api/runs/start")[1]["state"] != "working", 60)
         done = subprocess.run([ROOT / "macos" / "stop.sh"], cwd=ROOT, text=True, capture_output=True)
         check("it is stopped", done.returncode == 0, done.stdout + done.stderr)
-    one_run = lambda: page.get(f"/api/runs/one?id={run['id']}", False)[1]  # noqa: E731
+    one_run = lambda: page.get(f"/api/runs/one?id={run['id']}")[1]  # noqa: E731
     for name, row in (("made-up-b", b), ("made-up-model", c)):
         status, said = page.post("/api/runs/save", {"id": run["id"], "revision": one_run()["revision"], "settings": {"model": pick(row)}})
         check(f"the stopped run changes to {name}", status == 200 and name in json.dumps(said["run"]), (status, said))
     if RUNS:
         status, said = until(lambda: (n := page.post("/api/runs/start", run | {"revision": one_run()["revision"], "stop": None}))[0] in (200, 202) and n, 60, 2) or (0, "")
         check("it starts again", status, (status, said))
-        check("it thinks with the other model now", until(lambda: one.mind.log, 120), page.get("/api/runs/start", False))
-        until(lambda: page.get("/api/runs/start", False)[1]["state"] != "working", 60)
+        check("it thinks with the other model now", until(lambda: one.mind.log, 120), page.get("/api/runs/start"))
+        until(lambda: page.get("/api/runs/start")[1]["state"] != "working", 60)
         done = subprocess.run([ROOT / "macos" / "stop.sh"], cwd=ROOT, text=True, capture_output=True)
         check("it is stopped again", done.returncode == 0, done.stdout + done.stderr)
 

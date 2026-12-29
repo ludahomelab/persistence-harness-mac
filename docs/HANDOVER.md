@@ -117,7 +117,8 @@ test where one is possible, and go on.
 7. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
 8. **The Models page and the page for another AI.** `.venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/app`.
-   *Expected:* `0 failed`.
+   *Expected:* `0 failed`. Then `.venv/bin/python tests/mac_vm/every_page.py /Users/Shared/ph-test/app`, for everything else that the page does with a run:
+   `0 failed` as well.
 9. **All other tests.** `.venv/bin/python tests/mac_vm/units.py`. *Expected:* `OK`.
 10. **What a VM does and a Mac does not**, each during a made-up run:
     - Restart the VM. *Expected:* no run starts by itself, the program opens only if that was switched on, and **Start** goes on

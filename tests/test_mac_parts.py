@@ -89,9 +89,10 @@ class Filter(unittest.TestCase):
         """What was not delivered yet is thrown away, and the other side is told so."""
 
         async def go():
-            ended = asyncio.get_running_loop().create_future()
+            ended, begun = asyncio.get_running_loop().create_future(), asyncio.Event()
 
             async def other(reader, _writer):
+                begun.set()
                 try:
                     await asyncio.sleep(0.2)
                     while await reader.read(65536):
@@ -102,6 +103,7 @@ class Filter(unittest.TestCase):
 
             server = await asyncio.start_server(other, "127.0.0.1", 0)
             _reader, writer = await asyncio.open_connection(*server.sockets[0].getsockname())
+            await begun.wait()  # (macOS takes back a connection that ends before it was let in)
             writer.write(b"x" * 300_000)
             egress_proxy.cut_off(writer)
             return await asyncio.wait_for(ended, 10)

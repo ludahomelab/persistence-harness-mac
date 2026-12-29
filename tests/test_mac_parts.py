@@ -434,5 +434,88 @@ class FolderWindow(unittest.TestCase):
         self.assertIsNone(given[0](None))
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class AfterARestart(unittest.TestCase):
+    """macOS gives a disk another number at each start. The program took its own runs for those of another disk then."""
+
+    def test_the_same_file_is_known_again(self):
+        from harness import backup, run_library, run_prepare
+        from harness.world import runs
+
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder).resolve()
+            file, look = home / "a", (Path.lstat, Path.stat)
+            file.write_text("made up")
+
+            def seen():
+                return (run_library._identity(file), run_library._identity(home, directory=True), run_prepare._directory(home), backup._stamp(file), runs.Ledger(home)._identity())  # fmt: skip
+
+            class Later:
+                def __init__(self, info):
+                    self.info = info
+
+                def __getattr__(self, name):
+                    return getattr(self.info, name) + (name == "st_dev")
+
+            before = seen()
+            with mock.patch.object(Path, "lstat", lambda path: Later(look[0](path))), mock.patch.object(Path, "stat", lambda path, **how: Later(look[1](path, **how))):  # fmt: skip
+                self.assertEqual(seen(), before)
+            file.rename(home / "b")
+            file.write_text("made up")
+            self.assertNotEqual(run_library._identity(file), before[0])
+
+    def runs_from_before(self, data, number):
+        """A place for runs with two runs, as it was made when the number of the disk was still kept."""
+        from harness import run_selection
+        from macos import first
+
+        def runs():
+            storage = data / "storage"
+            return run_selection.RunSelection.of_application(None, storage / "registry", initial=data / "first-run", prepared=storage / "prepared", branches=storage / "branches")  # fmt: skip
+
+        with place.as_before(number):
+            first.make(data)
+            with runs()._connect() as db:
+                for key in ("a" * 32, "b" * 32):
+                    run = data / "storage" / "prepared" / f"run-{key}"
+                    for folder in (run, run / "data", run / "world"):
+                        folder.mkdir()
+                    (run / "life.toml").write_bytes(first.SETTINGS)
+                    db.execute("INSERT INTO runs (run_key,name,kind,signature) VALUES (?,'Made up','prepared',?)", (key, run_selection._inspect(run, stopped=False)[0]))  # fmt: skip
+        return runs
+
+    def test_runs_from_before_this_repair_come_along(self):
+        from harness.run_selection import SelectionError
+
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder).resolve()
+            runs = self.runs_from_before(data, 0x1000007 if MAC else data.stat().st_dev)
+            (data / "storage" / "prepared" / f"run-{'b' * 32}" / "life.toml").write_bytes(b"# another\nlock_settings = true\n")
+            for _ in range(2):  # (the second time as every later start)
+                service = runs()
+                with service._connect() as db:
+                    service._resolve(db, "a" * 32, "a" * 32, stopped=False)
+                    with self.assertRaises(SelectionError):
+                        service._resolve(db, "b" * 32, "a" * 32, stopped=False)
+
+    def test_another_folder_is_still_refused(self):
+        from harness.run_selection import SelectionConflict
+
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder).resolve()
+            runs = self.runs_from_before(data, 5)  # (a number that no disk of this computer has)
+            with self.assertRaises(SelectionConflict):
+                runs()
+
+    def test_no_other_place_keeps_the_number_of_a_disk(self):
+        known = {"harness/place.py": 2, "harness/backup_places.py": 2, "harness/ownerview.py": 1}  # (the last two compare at one moment only)
+        found = {}
+        for part in ("app", "harness", "ui", "macos"):
+            for path in (ROOT / part).rglob("*.py"):
+                if count := path.read_text("utf-8").count(".st_dev"):
+                    found[path.relative_to(ROOT).as_posix()] = count
+        self.assertEqual(found, known)
+
+
 if __name__ == "__main__":
     unittest.main()

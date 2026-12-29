@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "mac_vm")]
+if __name__ == "__main__" and sys.argv[1:]:  # (the harness reads it when it is imported, and this program makes a backup itself)
+    os.environ["PERSISTENCE_SUPPORT"] = str(Path(sys.argv[1]).resolve())
 
 import model_server  # noqa: E402
 
@@ -90,14 +92,17 @@ class Test:
 
     # ---- the parts
 
-    def a_run(self) -> bool:
+    def made(self) -> bool:
         before = [row["id"] for row in self.page.get("/api/models/list")[1]["models"]]
         self.page.post("/api/models/server", {"url": self.url, "key": "", "model": "", "context": None})
         until(lambda: self.page.get("/api/models/list")[1]["server"]["state"] in ("done", "failed"), 180)
         model = next(row for row in self.page.get("/api/models/list")[1]["models"] if row["id"] not in before)
         given = {"name": "Every page", "own_computer": True, "model": {"id": model["id"], "revision": model["revision"]}}
         status, said = self.page.post("/api/runs/save", {"settings": given})
-        if not check("a run is made", status == 200, (status, said)):
+        return check("a run is made", status == 200, (status, said))
+
+    def a_run(self) -> bool:
+        if not self.made():
             return False
         self.steps(shell("echo first > /memory/state.txt; echo begun-$((40+2)); false"), shell("echo right-$((1+1)); true"), {"say": "That worked."})
         said = self.start(self.row("Every page"))

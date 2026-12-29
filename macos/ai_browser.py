@@ -1,12 +1,17 @@
 """The AI's own browser: Google's Chrome without a window, as its makers publish it for servers and tests
 (chrome-headless-shell, "Chrome for Testing").
 
-    python -m macos.ai_browser <folder>        (by macos/install.sh)
+    python -m macos.ai_browser <folder>        load it (by macos/install.sh)
+    python -m macos.ai_browser <folder> try    try it as the AI's account, in its sandbox
 
 The Chrome that people use does not start in the AI's sandbox: it wants a screen and dozens of services
 of the account that is signed in. This one is a single program that wants neither, and needs no installer and no
 account at Google. The newest stable one is taken, and at each repair or update a newer one, because a browser that
-meets the whole internet should not grow old. The one before is deleted then."""
+meets the whole internet should not grow old. The one before is deleted then.
+
+Whether it runs for an account without a screen depends on the version of macOS. So it is tried here once, the
+way the AI would use it. Only then the AI is given a screen and told of it (sandbox_paths.has_screen). A browser
+that does not run is deleted again."""
 
 import json
 import os
@@ -53,8 +58,49 @@ def load(url: str, into: Path) -> None:
                 file.write(piece)
 
 
+TRIAL = (
+    "browser open 'data:text/html,<title>one</title><button style=position:absolute;left:0;top:0;width:300px;height:60px"
+    " onclick=\"document.title=String.fromCharCode(116,119,111)\">x</button>' && browser click 100 30 && browser where"
+    " && browser picture /tmp/trial.png && test -s /tmp/trial.png; e=$?; browser close; exit $e"
+)
+
+
+def try_it(folder: Path) -> int:
+    from harness.sandbox_world import Box, SandboxShell
+
+    mark = folder / "works"
+    mark.unlink(missing_ok=True)
+    if program(folder) is None:
+        return 0
+    life = Path(tempfile.mkdtemp(dir=folder.parent, prefix=".trial-"))
+    box = Box(life, life / "sandbox" / "world")
+    said = ""
+    try:
+        for _ in range(2):  # (the first start on a Mac can take long)
+            done = SandboxShell(box).run(TRIAL, 200, login=False)
+            said = done.output.strip()
+            if done.exit_code == 0 and said.endswith("two"):
+                mark.write_text(program(folder).parents[1].name + "\n")
+                mark.chmod(0o644)
+                return 0
+    except Exception as error:  # noqa: BLE001 (the harness works without it)
+        print(f"The AI's browser could not be tried ({error}). The AI gets no screen until this is repeated.", file=sys.stderr)
+        return 0
+    finally:
+        box.close()
+        shutil.rmtree(life, ignore_errors=True)
+    for old in folder.iterdir():
+        if old.is_dir():
+            shutil.rmtree(old, ignore_errors=True)
+    print(f"The browser for the AI does not run on this Mac ({said[-200:]}), so it was deleted again. The AI has its shell, "
+          "web search and web pages as text, and no screen.", file=sys.stderr)  # fmt: skip
+    return 0
+
+
 def main(argv: list[str]) -> int:
     folder = Path(argv[0])
+    if argv[1:] == ["try"]:
+        return try_it(folder)
     folder.mkdir(mode=0o755, parents=True, exist_ok=True)
     folder.chmod(0o755)
     there = program(folder)

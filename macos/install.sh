@@ -52,6 +52,9 @@ if ! sudo -n -u "$AI_USER" -- /usr/bin/true 2>/dev/null; then
   "$ROOT/macos/setup-sandbox.sh"
 fi
 
+echo "Trying the AI's browser..."
+"$PYTHON" -m macos.ai_browser "$SUPPORT/browser" try
+
 cat > "$SUPPORT/place.txt" <<EOF
 machine=
 ssh port=

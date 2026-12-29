@@ -28,8 +28,9 @@ Another Claude built all of it without this VM. It is merged into `main`, one pu
 Read first, in this order: `README.md`, `docs/DECISIONS.md`, `docs/MAC-PLAN.md`, `docs/FROM-WINDOWS.md`.
 
 **What ran:** on GitHub's Macs (macOS 15 and 26 on Intel, macOS 26 on Apple silicon), with a made-up model: everything in
-`tests/mac_vm/` and the tests it names. **What never ran:** macOS Sonoma 14, a VM on Proxmox, a Mac with System
-Integrity Protection on (GitHub's have it off), a real model, a person clicking. That is your work. Never write that
+`tests/mac_vm/` and the tests it names. **What never ran:** a VM on Proxmox, a real model, a person clicking. That is your
+work. macOS Sonoma 14 and a Mac with System Integrity Protection on were never tried either, and this VM is neither: it runs macOS 15 on Intel with that
+protection off, which is exactly what GitHub's Macs were. Never write that
 something was tested here unless you ran it here.
 
 ## What you may do
@@ -53,7 +54,7 @@ something was tested here unless you ran it here.
   something fails. The Claude that built this reads it there and repairs from its side what it can. For each step: what you
   ran, what came out (the lines that matter, word for word), what you changed, and what is open. Put on top
   which step you are at and whether you wait for the owner. Fetch `main` before each new step: a repair may have arrived.
-  No names, addresses, keys or passwords in it: the repository is public.
+  No names, addresses (this VM's own number neither: write "the VM's address"), keys or passwords in it: the repository is public.
 
 If one step cannot be done, write down why and go on with the next.
 
@@ -64,10 +65,13 @@ Show the owner one short table of these. Stop only if the first or the third is 
 1. It is the VM and not a real Mac of the owner: `sysctl -n kern.hv_vmm_present` says 1. The name of the Mac model says nothing, as
    a VM shows a borrowed one, such as iMac Pro. If it says 0, or if there are personal files or an Apple ID on it, ask the owner
    whether this is the VM, and wait for the answer.
-2. `sw_vers` says 14.x. Later repairs of Sonoma are welcome: `softwareupdate --list`. Do not go to another macOS.
+2. `sw_vers` says 15.x. (It was planned as Sonoma 14. The program takes 14, 15 and 26, and 15 on Intel is the best tested.) Stay with 15:
+   `softwareupdate --list` shows its repairs, and one is put in only when the owner says so.
 3. `uname -m` says `x86_64`.
 4. At least 8 GB of memory (`sysctl -n hw.memsize`), 4 processors, and 30 GB of free disk (`df -h /System/Volumes/Data`).
-5. `csrutil status`: write down which it is. The tests on GitHub's Macs had it off, so here more may be asked or refused.
+5. `csrutil status`, `nvram boot-args`: write both down. The protection is off here, as on GitHub's Macs. `docs/DECISIONS.md` says what that means for the
+   AI's walls. If the boot arguments hold a word with `amfi`, macOS does not check what programs are signed with: say so in the report, and look
+   at the wall "a program that signs itself Apple's rights" with care. Change none of the two.
 6. The clock is right, and the VM reaches the internet. The network card has one address.
 7. `git --version`. If macOS offers to install its command line tools, the owner confirms that window. It needs no Apple ID.
 8. GitHub: `gh auth status`. If `gh` is missing, take its installer from the releases page of `github.com/cli/cli`. Then
@@ -80,10 +84,10 @@ Set `export PERSISTENCE_SUPPORT=/Users/Shared/ph-test/run` in the shell that you
 when you are done. Each step has what should come out. When it does not, find the cause, repair it on your branch with a
 test where one is possible, and go on.
 
-1. **The installer on Sonoma.** `macos/install.sh --no-open`. *Expected:* Python 3.13.17 from python.org, all parts
+1. **The installer.** `macos/install.sh --no-open`. *Expected:* Python 3.13.17 from python.org, all parts
    without a compiler, the AI's account, and `Installed: …/Persistence Harness.app`. macOS asks for the owner's password for
    Python and for the account. Once more: it changes nothing and asks nothing.
-2. **The AI's browser, early, because nobody knows yet whether it runs on Sonoma.** The installer tried it in step 1 and either
+2. **The AI's browser, early, because it depends most on the macOS below it.** The installer tried it in step 1 and either
    wrote `browser/works` in the data folder or said that it was deleted again. *It ran* on macOS 15 and 26 (Intel), as the AI's
    account and in its sandbox. *It was shut down* on macOS 15 when started outside the sandbox, by macOS's own window manager library.
    `docs/DECISIONS.md` has both ("One permission more in the sandbox"). *Expected here:* `browser/works` is there,
@@ -94,7 +98,7 @@ test where one is possible, and go on.
    and its sandbox closed. Do not open the sandbox or the owner's screen for it. Say in the report which it was.
 3. **The program's own check.** `.venv/bin/python -m macos.selftest`. *Expected:* only `ok`.
 4. **Try to break out as the AI's account.** `.venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls`.
-   *Expected:* `"broken": []`, about fifty tries held, and what it can do works: Python, git, `pip`, `micromamba`, and its browser if step 2 has one.
+   *Expected:* `"broken": []`, about fifty tries held (one line says whether the program for "take over a program of its own account" was there), and what it can do works: Python, git, `pip`, `micromamba`, and its browser if step 2 has one.
    Then try at least ten ways of your own that the file does not have, as that account and in its sandbox: this VM's network
    card and Proxmox's address, the owner's files, the page, the archive, the stops, the filter's own switch, the keychain,
    the screen, other programs' memory, launchd, `at`, `cron`, `sudo`, links and mounts, names that change their address between two

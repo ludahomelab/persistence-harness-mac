@@ -12,8 +12,9 @@ your network, or at a company if you want that.
 
 ## What it needs
 
-- **macOS 14 (Sonoma) or later**, on an Intel or an Apple processor. It was made for Sonoma on Intel,
-  as a virtual machine under Proxmox. This page begins where macOS runs already.
+- **macOS 15 (Sequoia) on an Intel processor**, as a virtual machine under Proxmox. That is what it is made for and tested
+  most. It also ran on macOS 26, and on Apple silicon. It installs on macOS 14 (Sonoma), where nobody has tried it.
+  This page begins where macOS runs already.
 - **8 GB of memory and 4 processors.** The program itself takes about 0.8 GB. The rest is for macOS, the
   browser and what the AI starts.
 - **64 GB of disk.** The program takes about 2.5 GB of it, with the AI's own browser and the model that searches its archive.
@@ -73,7 +74,7 @@ On GitHub's own Macs (macOS 15 and 26 on Intel, macOS 26 on Apple silicon), with
 installer, the app, whole runs, all stops, the Models page, and about fifty attempts to get out as the AI's
 account. [The decisions](docs/DECISIONS.md) say how, and why it was built this way.
 
-Not tried yet: macOS Sonoma itself, a VM under Proxmox, a real model, a real phone. [The handover](docs/HANDOVER.md)
+Not tried yet: macOS Sonoma, a VM under Proxmox, a Mac with System Integrity Protection on, a real model, a real phone. [The handover](docs/HANDOVER.md)
 lists what is left to do there.
 
 ## What is not in it

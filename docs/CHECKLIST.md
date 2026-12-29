@@ -18,8 +18,8 @@ own, but that is a wall within one system, so the best protection is that there 
    last step. Then open GitHub in the browser of another computer: **Settings**, **Applications**, and also **SSH and GPG
    keys** and **Developer settings**. Remove what was made for this VM.
    *You see:* nothing there with the name of the VM.
-4. **Sign out of every website in the VM's browser**, and clear its history: in Chrome **Delete browsing data**, **All
-   time**. *You see:* github.com and claude.ai ask for a sign-in.
+4. **Sign out of every website in the VM's browser**, and clear its history: in Safari **History**, **Clear
+   History…**, **all history**. *You see:* github.com and claude.ai ask for a sign-in.
 5. **Look that no Apple ID is signed in.** **System Settings** has **Sign in** at the top left. *You see:* no name of an
    account of yours there.
 

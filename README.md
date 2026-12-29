@@ -16,9 +16,7 @@ your network, or at a company if you want that.
   as a virtual machine under Proxmox. This page begins where macOS runs already.
 - **8 GB of memory and 4 processors.** The program itself takes about 0.8 GB. The rest is for macOS, the
   browser and what the AI starts.
-- **64 GB of disk.** The program takes 2 GB of it, with the model that searches the AI's archive (1.3 GB).
-- **Google Chrome**, in Applications. The AI uses it without a window. Without Chrome it still has its
-  shell and the web, but nothing to look at and click.
+- **64 GB of disk.** The program takes about 2.5 GB of it, with the AI's own browser and the model that searches its archive.
 - **A model** at an address: any server that speaks the OpenAI chat form, such as Strata, Basalt, LM Studio, oMLX or
   vLLM, with a context of 32,768 tokens or more. A cloud model works too. It costs money at its provider, and
   a daily limit is on from the start.

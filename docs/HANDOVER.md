@@ -68,8 +68,7 @@ Show the owner one short table of these. Stop only if the first or the third is 
 7. `git --version`. If macOS offers to install its command line tools, the owner confirms that window. It needs no Apple ID.
 8. GitHub: `gh auth status`. If `gh` is missing, take its installer from the releases page of `github.com/cli/cli`. Then
    `gh auth login --web`: the owner signs in in the browser. Clone, make the branch `mac/vm-1`, push it, and see that it arrived.
-9. Google Chrome is in `/Applications`. If not, install it from google.com/chrome.
-10. Nothing shared: no shared folder, no shared clipboard, no Apple ID signed in.
+9. Nothing shared: no shared folder, no shared clipboard, no Apple ID signed in.
 
 ## The work, riskiest first
 
@@ -97,7 +96,7 @@ test where one is possible, and go on.
    dark? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
 6. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
-7. **The AI's browser** (`macos/small/browser`): `.venv/bin/python tests/mac_vm/units.py test_mac_browser`, and through a
+7. **The AI's browser** (`macos/ai_browser.py` loads it, `macos/small/browser` works it): `.venv/bin/python tests/mac_vm/units.py test_mac_browser`, and through a
    made-up run a real website such as example.com with a click and a picture. *Expected:* a picture in the page's Live view.
 8. **The Models page and the page for another AI.** `.venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/app`.
    *Expected:* `0 failed`.

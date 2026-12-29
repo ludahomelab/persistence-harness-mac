@@ -204,15 +204,17 @@ class Test:
         check("and is deleted for good", status in (200, 202) and until(lambda: not trash(), 120), (status, said, trash()))
 
     def lost_and_found(self) -> None:
-        """The folder of the run is lost. It is made again from its backup."""
+        """The run is deleted for good. It is made again from its backup, which lies elsewhere."""
         page = self.page
         self.stop()
-        folder, file = self.folder_of("Every page"), self.data / "host" / "host.json"
-        before = json.loads(file.read_text())["pid"]
-        subprocess.run([sys.executable, "-m", "macos.menu", "--quit"], cwd=ROOT, check=False)
-        shutil.move(folder, self.data / "lost")
-        subprocess.Popen([sys.executable, "-m", "macos.menu", "--hidden"], cwd=ROOT, stdin=subprocess.DEVNULL, start_new_session=True)
-        self.page = page = until(lambda: json.loads(file.read_text())["pid"] != before and (p := Page(self.data)).enter()[0] == 200 and p, 90)
+        row = self.row("Every page")
+        page.post("/api/runs/trash", {"id": row["id"], "revision": row["revision"]})
+        trash = lambda: next((r for r in page.get("/api/runs")[1]["trash"] if r["name"] == "Every page"), None)  # noqa: E731
+        row = until(trash, 60)
+        until(lambda: (page.get("/api/runs/start")[1] or {}).get("state") != "working", 60)
+        page.enter()
+        status, said = page.post("/api/runs/delete", {"id": row["id"], "revision": row["revision"], "name": row["name"]})
+        check("the run that was open is deleted for good", status in (200, 202) and until(lambda: not trash(), 120), (status, said, trash()))
         lost = until(lambda: [run for run in page.get("/api/app/backups")[1]["lost"] if run["name"] == "Every page"], 60)
         if not check("a run that is lost is found in the backups", lost, page.get("/api/app/backups")):
             return
@@ -251,7 +253,6 @@ def main() -> int:
         subprocess.run([*menu, "--quit"], cwd=ROOT, check=False)
         test.server.shutdown()
         shutil.rmtree(keep, ignore_errors=True)
-        shutil.rmtree(data / "lost", ignore_errors=True)
     print(f"{len(FAILED)} failed")
     return bool(FAILED)
 

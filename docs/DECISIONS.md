@@ -18,7 +18,7 @@ asked on the way; this is the place to disagree with one.
   The AI's account is not root and has no way to become it. The account, the file rights, the sandbox and the filter do not need that protection.
   GitHub's Macs have it off as well, so every attempt to break out was made in just that state. Two were added for it: taking
   over a program that runs under the AI's account outside its sandbox, as some helpers of macOS do, and a program that signs Apple's
-  private rights to itself. What is weaker: a fault in macOS that makes somebody root would then open macOS itself as well. So the VM
+  private rights to itself. All 50 held on macOS 15 and 26 (Intel). What is weaker: a fault in macOS that makes somebody root would then open macOS itself as well. So the VM
   is the wall that counts in the end, and nothing of the owner's should be in it. With the protection on, nothing was tested.
 
 ## The wall around the AI

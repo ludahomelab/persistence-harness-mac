@@ -54,7 +54,7 @@ something was tested here unless you ran it here.
   something fails. The Claude that built this reads it there and repairs from its side what it can. For each step: what you
   ran, what came out (the lines that matter, word for word), what you changed, and what is open. Put on top
   which step you are at and whether you wait for the owner. Fetch `main` before each new step: a repair may have arrived.
-  No names, addresses, keys or passwords in it: the repository is public.
+  No names, addresses (this VM's own number neither: write "the VM's address"), keys or passwords in it: the repository is public.
 
 If one step cannot be done, write down why and go on with the next.
 

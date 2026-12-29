@@ -161,13 +161,15 @@ def main() -> int:
         check(what, good and what in json.dumps(ended), (status, began, json.dumps(ended)[-1500:]))
 
     # ---- a model and a run, from the page -----------------------------------------------------------------
+    before = [row["id"] for row in page.get("/api/models/list")[1]["models"]]  # (of an earlier test in this folder: its server is gone)
     status, said = page.post("/api/models/server", {"url": url, "key": "", "model": "", "context": None})
     done = until(lambda: (n := page.get("/api/models/list")[1]["server"])["state"] in ("done", "failed") and n, 180)
     check("a model server in the network is tested and taken into the list", done and done["state"] == "done", (status, said, done))
     status, listed = page.get("/api/models/list")
     check("the page says that no model runs here by itself", listed.get("no_engine"), listed)
     print("        models:", [row.get("name") for row in listed.get("models", listed.get("entries", []))])
-    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    model = next((row for row in listed["models"] if row["id"] not in before), {})
+    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True, "model": {name: model.get(name) for name in ("id", "revision")}}})
     if not check("a run with an account of its own can be made", status == 200, (status, said)):
         return 1
     steps(shell("echo made-up-$((40+2)); id -un; echo kept > /memory/kept.txt"),

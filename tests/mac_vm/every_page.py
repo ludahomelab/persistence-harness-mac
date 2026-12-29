@@ -85,9 +85,10 @@ class Test:
     # ---- the parts
 
     def a_run(self) -> bool:
+        before = [row["id"] for row in self.page.get("/api/models/list")[1]["models"]]
         self.page.post("/api/models/server", {"url": self.url, "key": "", "model": "", "context": None})
         until(lambda: self.page.get("/api/models/list")[1]["server"]["state"] in ("done", "failed"), 180)
-        model = self.page.get("/api/models/list")[1]["models"][-1]
+        model = next(row for row in self.page.get("/api/models/list")[1]["models"] if row["id"] not in before)
         given = {"name": "Every page", "own_computer": True, "model": {"id": model["id"], "revision": model["revision"]}}
         status, said = self.page.post("/api/runs/save", {"settings": given})
         if not check("a run is made", status == 200, (status, said)):

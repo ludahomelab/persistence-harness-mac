@@ -206,7 +206,8 @@ def main() -> int:
     print(f"        after {time.monotonic() - began:.1f} s")
     ended = until(lambda: (n := page.post("/api/power/emergency-progress")[1]).get("done") and n, 60)
     check("and it says that everything is stopped", ended and ended.get("ok"), json.dumps(ended)[-1200:])
-    steps(shell("echo after-$((2+3))"), shell("sleep 200"))
+    # (what its browser and it leave in its home folder must not stop a checkpoint)
+    steps(shell("browser open https://example.com/ >/dev/null 2>&1; ln -s /usr/bin/true ~/a-link; echo after-$((2+3))"), shell("sleep 200"))
     until(lambda: page.post("/api/power/start")[0] == 200, 40, 2)
     check("Start after an emergency stop", until(lambda: heard("after-5"), 120), mind.log[-1:])
     saved("a checkpoint of the run at work")
@@ -236,6 +237,13 @@ def main() -> int:
     check("nothing of it is left", until(lambda: not icons() and not tell("/usr/bin/pgrep", "-f", "app[.]host").stdout, 20), icons())
     tell("/usr/bin/open", app, "--args", "--hidden")
     check("hidden, as at login, it opens without a run", until(lambda: "Made-up run: " in tell(*menu, "--state").stdout, 60) and quiet(), tell(*menu, "--state").stdout)
+    going = subprocess.Popen([*menu, "--quit"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    time.sleep(0.3)
+    tell("/usr/bin/open", app)
+    going.wait(90)
+    time.sleep(5)
+    tell("/usr/bin/open", app, "--args", "--hidden")
+    check("opened in the moment in which it closes, it does not hang", until(lambda: "Made-up run: " in tell(*menu, "--state").stdout, 60), tell(*menu, "--state").stdout)
     check("uninstalling takes the app away and leaves the runs",
           tell(ROOT / "macos" / "uninstall.sh").returncode == 0 and not app.exists() and any((data / "storage" / "prepared").iterdir()))  # fmt: skip
     server.shutdown()

@@ -37,7 +37,6 @@ from .sandbox_paths import (
     USER,
     filter_logs,
     guest_home,
-    internet_file,
     owners,
     root,
     screen_file,
@@ -268,44 +267,31 @@ def check_way_out() -> tuple[bool, str]:
     return True, "cut: no proxy of the AI's internet runs"
 
 
-def carry_switch(life: Path) -> bool:
-    """The run's own choice of the switch "Internet", written where the proxy reads it. A choice
-    that cannot be read counts as off."""
+def carry_switch(life: Path) -> None:
+    """The run's own choice of the switch "Internet", written where the filter reads it. One that
+    cannot be read counts as off."""
     from . import internet_switch
 
     try:
-        choice = internet_switch.wanted(life)
-        said = {"on": choice.on, "id": choice.id, "run": ""}
-    except ValueError:
-        said = {"on": False, "id": "0" * 32, "run": ""}
-    path = internet_file(life)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    new = path.with_suffix(".new")
-    new.write_text(json.dumps(said), encoding="utf-8")
-    os.replace(new, path)
-    return said["on"]
+        internet_switch.carry(root(life), life)
+    except internet_switch.SwitchError as error:
+        raise MachineUnreachable(str(error)) from None
 
 
-def filter_answer(life: Path) -> tuple[bool | None, tuple[bool, str] | None]:
-    """(whether this run's filter works, None: not known; what it says it does: on, and the number of
-    the switching it follows)."""
-    from vm.egress_proxy import SWITCH_ANSWER
-
+def filter_of(life: Path) -> tuple[dict | None, bool]:
+    """(the record of this run's filter while it works, whether it is certain that none does). For
+    internet_switch.py."""
     try:
-        running, folder = dict(_proxies()), filter_logs(life)
+        running = dict(_proxies())
     except OSError:
-        return None, None
+        return None, False
     try:
-        port = json.loads((folder / PORT_FILE).read_text(encoding="ascii"))
-        if running.get(port["pid"]) != port["created"]:
-            return False, None
-        said = json.loads((folder / SWITCH_ANSWER).read_text(encoding="ascii"))
-        same = (said["pid"], said["created"]) == (port["pid"], port["created"])
-        return True, (said["on"], said["id"]) if same else None
-    except FileNotFoundError:
-        return (True, None) if (folder / PORT_FILE).exists() else (False, None)
+        said = json.loads((filter_logs(life) / PORT_FILE).read_text(encoding="ascii"))
+        if running.get(said["pid"]) == said["created"]:
+            return said, False
     except (OSError, ValueError, KeyError, TypeError):
-        return None, None
+        pass
+    return None, not running
 
 
 def filter_command(life: Path, harness: int, zone: str) -> list[str]:
@@ -341,6 +327,31 @@ def _port_taken() -> bool:
         except OSError:
             return True
     return False
+
+
+def clear_out(folder: Path) -> str:
+    """Before a run's folder is deleted: what its AI made there goes, by the AI's own account. The AI can
+    take the owner's rights away from its own files, and then the owner could not delete them. What
+    kept it from being done, or nothing. `folder` may have been renamed since the run was used."""
+    folder = Path(folder)
+    places = [path for path in (workspace(folder), folder / "world") if path.is_dir()]
+    if not places or account_problem():
+        return ""
+    way = " ".join(f"(literal {_text(p)})" for p in sorted({str(q) for p in places for q in Path(p).parents}))
+    mine = " ".join(f"(subpath {_text(os.path.realpath(p))})" for p in places)
+    profile = (
+        "(version 1)(deny default)(allow process-exec process-fork process-info* sysctl-read file-map-executable)"
+        "(allow file-read-metadata)"
+        '(allow file-read* (subpath "/usr") (subpath "/bin") (subpath "/System") (literal "/") (literal "/dev/null"))'
+        f"(allow file-read* {way})(allow file-read* file-write* {mine})"
+    )
+    done = 0
+    for path in places:
+        for words in (["/bin/chmod", "-RN"], ["/bin/chmod", "-R", "u+rwX"], ["/bin/rm", "-rf"]):
+            theirs = ["/usr/bin/find", "-x", str(path), "-mindepth", "1", "-maxdepth", "1", "-user", USER,
+                      "-exec", *words, "{}", "+"]  # fmt: skip
+            done = _as_user([SANDBOX_EXEC, "-p", profile, *theirs], 600)
+    return "" if done == 0 else "What its AI made could not be deleted by the AI's own account."
 
 
 class Box:

@@ -35,7 +35,7 @@ from harness import (
     run_disks,
     startwindow,
 )
-from harness.config import Settings
+from harness.config import WITH_COMPUTER, Settings
 from harness.context_size import SizeError
 from harness.control import held_retry
 from harness.life_folder import LIFE_FILE, LifeError, end_mark, harness_running, life_settings
@@ -70,6 +70,7 @@ from harness.run_selection import (
     SelectionUnavailable,
     model_of,
 )
+from harness.sandbox_paths import root as sandbox_root
 from harness.tool_policy import ToolPolicy
 from harness.trash import TRASH_SECONDS
 from harness.world.clean import defuse_special_tokens
@@ -431,12 +432,14 @@ class Runs:
     @staticmethod
     def _machine(folder: Path) -> Path:
         """The folder of the computer that a run's own settings name."""
+        if _profile(folder).get("world") == "sandbox":
+            return sandbox_root(folder)
         return power.VmPaths.for_life(life_settings(folder, reach=False)).root
 
     def goes_on(self, key: str, entry: Entry) -> None:
         """The run just made in place of this entry's goes on with the switchings of its internet."""
         folder = self.registry.folders()[key][1]
-        if self._has_computer(entry) and _profile(folder).get("world") == "vm":
+        if self._has_computer(entry) and _profile(folder).get("world") in WITH_COMPUTER:
             internet_switch.follow(folder, entry.listed.folder)
 
     def _internet(self, entry: Entry) -> bool:
@@ -539,7 +542,7 @@ class Runs:
             profile = _profile(folder)
             key = model_of(folder)
             row = models.get(key)
-            given, machine = profile.get("context_tokens"), profile.get("world") == "vm"
+            given, machine = profile.get("context_tokens"), profile.get("world") in WITH_COMPUTER
             name, key = row["name"] if row else profile.get("model"), key if row else None
         used = None
         if entry.started:
@@ -652,7 +655,7 @@ class Runs:
             return False
         file = entry.listed.folder / LIFE_FILE
         try:
-            return tomllib.loads(held_retry(lambda: file.read_text("utf-8"))).get("world") == "vm"
+            return tomllib.loads(held_retry(lambda: file.read_text("utf-8"))).get("world") in WITH_COMPUTER
         except (OSError, ValueError):
             raise Refused(409, UNREAD) from None
 
@@ -759,6 +762,8 @@ class Runs:
     def no_room(self) -> str:
         """For the disk of one more run."""
         root = self.application.machine.root
+        if root is None:
+            return ""
         with suppress(OSError):
             clean = (root / "disks" / run_disks.CLEAN).stat().st_size
             if shutil.disk_usage(root).free < clean + DISK_PAUSE_BYTES:

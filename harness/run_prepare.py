@@ -473,7 +473,7 @@ class RunPreparer:
         plain = self._plain_profile(draft)
         if not draft.values.machine:
             return plain
-        if self._machine is None or self._machine.root is None:
+        if self._machine is None or self._machine.root is None and self._machine.problem():
             raise MachineRefused("No machine is set up on this PC for this run.")
         template = self._machine.template(plain)
         if draft.values.size is None:

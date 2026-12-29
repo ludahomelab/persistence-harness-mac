@@ -35,6 +35,8 @@ asked on the way; this is the place to disagree with one.
   from python.org. It is checked by its sum before it is opened.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
+- **Every part is there ready made for Sonoma on Intel.** PyPI was asked for exactly that on December 29, 2026, with the
+  versions in use. The newest demand is numpy's: macOS 14.
 
 ## The AI's freedom inside the VM
 
@@ -121,6 +123,34 @@ asked on the way; this is the place to disagree with one.
   What they cannot show stays on the list for the real VM: Sonoma itself, Proxmox's screen and network
   card, and macOS's questions for permission (System Integrity Protection is off on GitHub's Macs).
 - **With a made-up model.** No real model, key or paid service was used.
+
+## The Mac version of bricehoehn
+
+On December 28, 2026, while this one was nearly done, bricehoehn put a Mac app into the original project (version 1.2.2,
+`7c9fdb8`, eight commits after `4dc1f2d`; `MACOS.md` and `macos/` there). It was read, not merged.
+
+- **It does not replace this one.** It is built for Apple silicon only: its Python, its parts and its virtual machine are
+  arm64. Its AI works in a Debian Linux VM under QEMU with Apple's hypervisor, which a macOS VM on an Intel Proxmox cannot
+  run. Here the macOS VM itself is the AI's machine.
+- **What both found, each for itself:** a hard end of a connection needs its two numbers in another form off Windows
+  (`cut_off()`), and a gentle stop has to wait a moment for the program that watches over the run. The second repair is nearly the
+  same text there and here.
+- **Nothing of its code was taken.** The window and the menu (`main.swift`, `Onboarding.swift`, `LocalUpdates.swift`) are in
+  Swift, and need Apple's compiler on the owner's Mac or a signed download. The menu here is Python and needs neither. Its
+  `macproc.py` looks after QEMU and needs one more package (`psutil`) for what the kernel is asked directly here. Its tests
+  are for its own package.
+- **A thought worth having later:** its page stands in a window of its own instead of the browser.
+- **The two `macos/` folders have no file name in common**, so they can lie in one folder. The clash is elsewhere: both put
+  "on a Mac, do this" into the same places of `app/front.py`, `app/setup.py`, `harness/owner.py`, `harness/place.py`, `harness/power.py`,
+  `vm/egress_proxy.py`, `ui/life.py`, `ui/managed.py` and `scripts/emergency_runner.py`. When it comes in here, those places have
+  to ask which of the two kinds a Mac is: one with a sandbox (`world = "sandbox"`) or one with QEMU. Nine files clash for
+  this reason, and four more (`app/setup_work.py`, `app/machine.py`, `vm/build/install.py`, `vm/start.ps1`) clash with
+  the ludahomelab Windows version already.
+- **It should come in through the Windows version**, like every other change: first merged there, then here.
+- **One repair in it is for Windows:** `df765f8` and `98e7a7f`. Repair no longer counts runs in Trash and no longer loads a
+  model that was removed. A Mac has no setup and no models of its own, so it was not taken alone.
+
+Both are under the Apache License 2.0, and bricehoehn is named as the maker in the README.
 
 ## Working in this repository
 

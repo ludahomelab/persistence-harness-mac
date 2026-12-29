@@ -37,9 +37,9 @@ fi
 echo "Loading the parts the harness needs..."
 "$PYTHON" -m macos.packages "$SUPPORT/packages.txt"
 "$PYTHON" -m pip install --quiet --disable-pip-version-check --only-binary :all: -r "$SUPPORT/packages.txt"
-echo "Loading the model that searches the AI's own archive (1.3 GB, once)..."
+echo "The model that searches the AI's own archive (1.3 GB, loaded once)..."
 "$PYTHON" -m macos.search_model "$SUPPORT/embedding"
-echo "Loading the AI's own browser (100 MB)..."
+echo "The AI's own browser (100 MB, loaded when there is a newer one)..."
 "$PYTHON" -m macos.ai_browser "$SUPPORT/browser"
 if [[ "${1:-}" == --parts-only ]]; then
   echo "The parts are here. Nothing else was set up."

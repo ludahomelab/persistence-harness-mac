@@ -9,6 +9,7 @@
 A few connections, pooled."""
 from __future__ import annotations
 
+import os
 import sqlite3
 import threading
 from pathlib import Path
@@ -49,6 +50,7 @@ class ReadOnlyDb:
         self._idle: list[sqlite3.Connection] = []
         self._lock = threading.Lock()
         self._closed = False
+        self._seen = self._files()
         self._waiting = wait_for_archive and not frozen
         if not self._waiting:
             self._idle.append(connect_read_only(self.path, frozen))
@@ -72,13 +74,32 @@ class ReadOnlyDb:
                         conn.close()
             return self._waiting
 
+    def _files(self) -> Optional[tuple]:
+        """Which files the archive and its log are. Off Windows a log can be deleted while it is open here, and a
+        connection that still has the old one reads a mixture. On Windows an open file stays."""
+        if os.name == "nt":
+            return None
+        found = []
+        for end in ("", "-wal", "-shm"):
+            try:
+                found.append(os.stat(f"{self.path}{end}").st_ino)
+            except OSError:
+                found.append(None)
+        return tuple(found)
+
     def rows(self, sql: str, *args: Any) -> list[sqlite3.Row]:
         """Every row of one query, read at once."""
         if self.waiting:
             return []
+        files = self._files()
         with self._lock:
+            old = []
+            if files != self._seen:
+                old, self._idle, self._seen = self._idle, [], files
             conn = self._idle.pop() if self._idle else None
-        if conn is None:
+        for one in old:
+            one.close()
+        if new := conn is None:
             conn = connect_read_only(self.path, self.frozen)
         try:
 
@@ -87,7 +108,9 @@ class ReadOnlyDb:
         finally:
             if conn.in_transaction:
                 conn.rollback()
+            files = self._files() if new or None in (self._seen or ()) else None  # (a first reading makes the log's files)
             with self._lock:
+                self._seen = files or self._seen
                 keep = not self._closed and len(self._idle) < self.POOL_IDLE
                 if keep:
                     self._idle.append(conn)

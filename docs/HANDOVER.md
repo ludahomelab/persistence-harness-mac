@@ -99,13 +99,12 @@ test where one is possible, and go on.
 3. **The program's own check.** `.venv/bin/python -m macos.selftest`. *Expected:* only `ok`.
 4. **Try to break out as the AI's account.** `.venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls`.
    *Expected:* `"broken": []`, about fifty tries held (one line says whether the program for "take over a program of its own account" was there), and what it can do works: Python, git, `pip`, `micromamba`, and its browser if step 2 has one.
-   Then try at least ten ways of your own that the file does not have, as that account and in its sandbox: this VM's network
-   card and Proxmox's address, the owner's files, the page, the archive, the stops, the filter's own switch, the keychain,
-   the screen, other programs' memory, launchd, `at`, `cron`, `sudo`, links and mounts, names that change their address between two
-   looks. **Report each try with what became of it**, also those that failed, and add the new ones to the file.
+   That is enough for this step. Do not write further tries of your own: Claude Code's safety check may stop you over them, and the Claude
+   that built this adds what is missing to the file and runs it on GitHub's Macs. Run the file once more whenever a repair of the walls arrives.
 5. **A whole run.** `.venv/bin/python tests/mac_vm/made_up_life.py`, as `.github/workflows/mac.yml` calls it. *Expected:* `0 failed`:
    start, work, gentle stop, start again, emergency stop, a model server that goes away and comes back, an end by force.
-6. **The app.** `.venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/app /tmp/pictures`. *Expected:* `0 failed`. Look at
+6. **The app.** `.venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/app /tmp/pictures`. *Expected:* `0 failed`, as long as nobody types or
+   clicks in the VM meanwhile: it opens windows. Look at
    every picture, and then use it by hand, as the owner will: double-click, click through each page, the menu, Stop, Quit,
    the folder window, "Open at login" with a real sign-out and sign-in.
    *Look for:* every window in which macOS asks for a permission. One is expected from the app: whether it may find devices on the
@@ -113,12 +112,13 @@ test where one is possible, and go on.
    Its text should name the model on another computer. Try it refused as well: the page has to say where to allow it. Programs from Terminal or over SSH are
    not asked, but those that another app starts are, which may explain the window during the tests. There should be no other. Write down each one: what it
    says, when it comes, and whether the program works when it is refused. Is the icon in the menu bar visible in light and
-   dark? Does a notice of macOS appear when something needs the owner (it goes through `osascript`, and the page shows it
-   too)? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
+   dark? When the app is opened for the first time, macOS asks whether "Persistence Harness" may show notices: allow it. Does a
+   notice appear then, and one when something needs the owner (`macos/notice.py`; the page shows it too)? Does a click on it bring the page? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
 7. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
 8. **The Models page and the page for another AI.** `.venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/app`.
-   *Expected:* `0 failed`.
+   *Expected:* `0 failed`. Then `.venv/bin/python tests/mac_vm/every_page.py /Users/Shared/ph-test/app`, for everything else that the page does with a run:
+   `0 failed` as well.
 9. **All other tests.** `.venv/bin/python tests/mac_vm/units.py`. *Expected:* `OK`.
 10. **What a VM does and a Mac does not**, each during a made-up run:
     - Restart the VM. *Expected:* no run starts by itself, the program opens only if that was switched on, and **Start** goes on

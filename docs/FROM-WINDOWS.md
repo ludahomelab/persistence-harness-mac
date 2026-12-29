@@ -51,6 +51,7 @@ The app layer (`app/`, `ui/`) follows the places where the Linux version asks wh
 | A folder for backups could never be chosen, and the backups of a lost run were never found, because both looks asked for a path with a drive letter. | Linux | `harness/backup_places.py`, `harness/backup_return.py`, with `_full_path()` in `harness/place.py` |
 | Deleting a run gave a file write permission where that failed. Off Windows this follows a link, and could change a file outside the run. | Linux | `_delete()` in `harness/run_removal.py` |
 | The page's server asked for the computer's own name before it answered. Where nobody answers that, the start waits for many seconds. | Windows, Linux (rarely) | `server_bind()` in `app/front.py`, `ui/server.py` |
+| Going back to a checkpoint opened the run's archive as a plain file. Off Windows, closing it takes away every lock that the same program holds on it. The run's next stop then deleted the archive's log under the page, which read old or mixed entries from then on ("database disk image is malformed"). The archive itself was whole. | Linux | `_files()` in `harness/checkpoint_load.py`, and a second guard in `ui/db.py` |
 
 The other way round: a read that waits for the model is now only shut and not closed when it is cut
 (`harness/cut.py`). Only macOS needs that.

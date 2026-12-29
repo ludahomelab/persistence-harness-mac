@@ -29,7 +29,12 @@ def show(title: str) -> str | None:
     panel.setCanCreateDirectories_(True)
     panel.setMessage_(title)
     panel.setPrompt_("Choose")
-    look = NSTimer.timerWithTimeInterval_repeats_block_(1.0, True, lambda _: os.getppid() == asked_by or os._exit(3))
+
+    def look_after(_timer) -> None:  # (macOS wants no answer: with one, the window breaks after a second)
+        if os.getppid() != asked_by:
+            os._exit(3)
+
+    look = NSTimer.timerWithTimeInterval_repeats_block_(1.0, True, look_after)
     NSRunLoop.currentRunLoop().addTimer_forMode_(look, NSModalPanelRunLoopMode)
     app.activateIgnoringOtherApps_(True)
     if panel.runModal() != NSModalResponseOK:

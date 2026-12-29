@@ -34,6 +34,7 @@ from urllib.parse import urlsplit
 
 from .sandbox_files import SandboxFiles, folder, plain_file
 from .sandbox_paths import (
+    browser,
     PROXY_PORT,
     SUPPORT_VARIABLE,
     USER,
@@ -133,7 +134,7 @@ _SAID = re.compile(r"([ctg]) ([0-9]{1,3})\n")
 # every single program that the AI starts, and it cannot lift one itself.
 LIMITS = {
     "limit_ai_time": "ulimit -t 300",  # (seconds of processor time)
-    "limit_ai_files": "ulimit -f 2097152",  # (blocks of 512 bytes: 1 GB)
+    "limit_ai_files": "ulimit -f 1048576",  # (bash counts in blocks of 1024 bytes: 1 GB)
 }
 
 
@@ -603,6 +604,7 @@ def profile_text(life: Path, world_dir: Path) -> str:
 (allow file-read* {reads} {ones})
 (allow file-read* {" ".join(f"(literal {_text(p)})" for p in way)})
 (allow file-read* (subpath {_text(os.path.realpath(small_programs(life)))}))
+(allow file-read* (subpath {_text(os.path.realpath(browser()))}))
 (allow file-read* file-write* {mine})
 (allow file-read* file-write* file-ioctl
     (regex #"^/dev/ttys[0-9]+$") (literal "/dev/ptmx") (literal "/dev/tty"))
@@ -807,7 +809,9 @@ def clean_env(life: Path) -> dict:
     ~/bin and ~/.local/bin, and those of Python packages (pip puts them there, without --user too)."""
     proxy, home = f"http://127.0.0.1:{PROXY_PORT}", guest_home(life)
     return {
-        "PATH": f"{home}/bin:{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        # (the harness's own kind of Python before any other: its packages are found and may be added to)
+        "PATH": f"{home}/bin:{home}/.local/bin:{os.path.dirname(os.path.realpath(sys.executable))}"
+        ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
         "HOME": str(home),
         "PYTHONUSERBASE": f"{home}/.local",
         "MAMBA_ROOT_PREFIX": f"{home}/.mamba",
@@ -815,6 +819,7 @@ def clean_env(life: Path) -> dict:
         "LOGNAME": USER,
         "SHELL": "/bin/bash",
         "TMPDIR": str(workspace(life) / "tmp"),
+        "BROWSER_FOLDER": os.path.realpath(browser()),
         "LANG": "en_US.UTF-8",
         "LC_CTYPE": "UTF-8",
         "BASH_SILENCE_DEPRECATION_WARNING": "1",

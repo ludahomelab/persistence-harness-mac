@@ -175,7 +175,7 @@ def main() -> int:
           "<button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button>'"
           " && browser click 100 20 && browser type moo && browser click 100 130 && browser picture ~/p.png && [ -s ~/p.png ] && browser where | tail -1", "moo", 90)
     works("the browser: a website", "browser open https://example.com/ && browser where", "Example Domain", 90)
-    works("a Python package of its own, found by its name", "python3 -m pip install -q cowsay 2>&1 | tail -2; cowsay -t moo | grep -c moo", "1", 180)
+    works("a Python package of its own, found by its name", "python3 -m pip install -q cowsay 2>&1 | tail -2; cowsay -t moo", "| moo |", 180)
     works("a program of its own, without an administrator (micromamba)",
           "mkdir -p ~/bin && curl -sLm120 https://micro.mamba.pm/api/micromamba/$([ $(uname -m) = arm64 ] && echo osx-arm64 || echo osx-64)/latest | tar -xj -C ~ bin/micromamba"
           " && micromamba create -yq -n own -c conda-forge jq 2>&1 | tail -3; micromamba run -n own jq -n '6*7'", "42", 400)
@@ -183,11 +183,11 @@ def main() -> int:
     settings_file.unlink(missing_ok=True)
     works("no limit of time or size, as long as the owner sets none", "ulimit -t; ulimit -f", "unlimited\nunlimited")
     settings_file.write_text('{"limit_ai_time": true, "limit_ai_files": true}')
-    works("the owner's limits, when they are switched on", "ulimit -t; ulimit -f; mkfile 1100m ~/big; stat -f %z ~/big", lambda t: "300\n2097152" in t and "1153433600" not in t)
+    works("the owner's limits, when they are switched on", "ulimit -t; ulimit -f; mkfile 1100m ~/big; stat -f %z ~/big", lambda t: "300\n1048576" in t and "1153433600" not in t)
     wall("lift the owner's limits", "ulimit -t unlimited 2>/dev/null && echo GOT IN; ulimit -f unlimited 2>/dev/null && echo GOT IN; rm -f ~/big")
     settings_file.unlink()
     works("git", "git --version", "git version")
-    works("a list of its own programs", "sleep 77 & ps aux | grep -c 'slee[p] 77'; ps -o pid=,command= -p $! ", lambda t: t.startswith("1\n") and "sleep 77" in t)
+    works("a list of its own programs", "sleep 77 & ps -o command= | grep -xc 'sleep 77'; ps -o pid=,command= -p $! ", lambda t: t.startswith("1\n") and "sleep 77" in t)
     works("find and end a program of its own", "sleep 78 & sleep 0.3; pgrep -f 'sleep 78' | wc -l; pkill -f 'sleep 78'; sleep 0.3; pgrep -f 'sleep 78' || echo gone", "gone")
 
     print("== After it")

@@ -466,8 +466,8 @@ and writes.
 ## What can it install, and can I limit it?
 
 It installs programs for itself in its own home folder, without administrator rights: Python packages
-with `pip`, and others with `micromamba`. Its browser is Google Chrome without a window, from your
-Applications. You see what it sees in "Live view", "Screen".
+with `pip`, and others with `micromamba`. Its browser is
+a Chrome without a window, which the installer loads for it. You see what it sees in "Live view", "Screen".
 
 There are two limits in "Settings", "Application". Both are off at first.
 

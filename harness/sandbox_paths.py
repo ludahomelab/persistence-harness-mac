@@ -53,6 +53,11 @@ def support() -> Path:
     return Path.home() / ".local" / "share" / "persistence-harness"
 
 
+def browser() -> Path:
+    """Where macos/ai_browser.py puts the AI's browser. The AI's account may read it and not change it."""
+    return support() / "browser"
+
+
 def owners() -> Path:
     """What only the owner's account may read: the key that seals the others. Never in the folder
     the sandbox user passes through."""

@@ -49,8 +49,13 @@ asked on the way; this is the place to disagree with one.
   build nearly everything on an Intel Mac from source, and its Intel support ends in September 2027.
 - **A browser it can click in, and no desktop.** macOS gives a screen only to the account that is signed in, and
   letting the AI into the owner's screen would open the page and every program of the owner to it. Its
-  own Chrome runs without a window, in its account and sandbox. The `desktop` tool takes pictures of it, clicks,
-  types and scrolls. It needs Google Chrome in Applications. Safari cannot be driven this way.
+  own browser runs without a window, in its account and sandbox. The `desktop` tool takes pictures of it, clicks,
+  types and scrolls.
+- **The browser is `chrome-headless-shell`**, which Google makes for servers and tests. The Chrome that people use was tried
+  first: it does not start in the sandbox, because it asks for a screen and for dozens of services of the account
+  that is signed in. The installer loads the newest one from Google (100 MB) and replaces it at every repair or update.
+  Its own inner sandbox is off, because macOS allows none within another. So a website that breaks out of the
+  browser is where the AI's commands are, and no further.
 - **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
   not allowed in a sandbox, and `setsid` does not exist there.
 - **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,

@@ -133,10 +133,10 @@ On December 28, 2026, while this one was nearly done, bricehoehn put a Mac app i
   are for its own package.
 - **A thought worth having later:** its page stands in a window of its own instead of the browser.
 - **The two `macos/` folders have no file name in common**, so they can lie in one folder. The clash is elsewhere: both put
-  "on a Mac, do this" into the same places of `app/front.py`, `harness/owner.py`, `harness/place.py`, `harness/power.py`,
+  "on a Mac, do this" into the same places of `app/front.py`, `app/setup.py`, `harness/owner.py`, `harness/place.py`, `harness/power.py`,
   `vm/egress_proxy.py`, `ui/life.py`, `ui/managed.py` and `scripts/emergency_runner.py`. When it comes in here, those places have
   to ask which of the two kinds a Mac is: one with a sandbox (`world = "sandbox"`) or one with QEMU. Nine files clash for
-  this reason, and five more (`app/setup.py`, `app/setup_work.py`, `app/machine.py`, `vm/build/install.py`, `vm/start.ps1`) clash with
+  this reason, and four more (`app/setup_work.py`, `app/machine.py`, `vm/build/install.py`, `vm/start.ps1`) clash with
   the ludahomelab Windows version already.
 - **It should come in through the Windows version**, like every other change: first merged there, then here.
 - **One repair in it is for Windows:** `df765f8` and `98e7a7f`. Repair no longer counts runs in Trash and no longer loads a

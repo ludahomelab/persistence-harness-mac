@@ -646,6 +646,11 @@ class _WorldTools:
                 .removeprefix("screenshot: needs nothing else\n")
                 .removeprefix("screenshot needs nothing else; ")
             )
+        if self.s.world == "sandbox":
+            from .sandbox_paths import has_screen
+
+            if not has_screen():
+                return
         toolbox.register(desktop, self._desktop)
         if self.s.desktop_action_words:
             toolbox.readers[self.name("desktop")] = lambda i: desktop_words(

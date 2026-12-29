@@ -57,7 +57,7 @@ Every version saved is kept in the archive.
 The archive keeps, word for word, everything you write and think, every call you make and everything you are shown.
 [vm] Two things may be missing: a reply under way, if you are stopped at once or its writing fails; and output of a command beyond what shell keeps, which its result says.
 [not vm] One thing may be missing: a reply under way, if you are stopped at once or its writing fails.
-[vm] A screenshot is kept as a picture file, and its item is one line.
+[screen] A screenshot is kept as a picture file, and its item is one line.
 Each item has a number, a time and a note of where it came from.
 No item can be changed or deleted.
 
@@ -92,12 +92,13 @@ Either wait ends early when {d2_wait_ends}.
 
 [vm] # Your machine
 [linux_vm] Your machine is a Linux virtual machine on that same computer, with a desktop, a shell and a web browser.
-[sandbox] Your machine is a confined workspace on this Mac, with a shell, a browser and a way to the web. It is not a virtual machine, and it has no desktop of its own.
-[sandbox] The screen that {t_desktop} shows and works is one browser window's page, without an address bar: an address typed while no field is chosen is opened. In shell, `browser` works the same page.
+[sandbox] Your machine is a confined workspace on this Mac, with a shell and a way to the web. It is not a virtual machine, and it has no desktop of its own.
+[sandbox_screen] The screen that {t_desktop} shows and works is one browser window's page, without an address bar: an address typed while no field is chosen is opened. In shell, `browser` works the same page.
 [sandbox] You have no administrator rights. You can install programs for yourself in your home: Python packages with pip, and many others with micromamba.
 [vm_mailbox] You, the harness, the archive and the mailbox run outside it.
 [vm_no_mailbox] You, the harness and the archive run outside it.
-[vm] shell and {t_desktop} work on it; web_search and {t_read_page} reach the web from it.
+[screen] shell and {t_desktop} work on it; web_search and {t_read_page} reach the web from it.
+[no_screen] shell works on it; web_search and {t_read_page} reach the web from it. It has no screen and no browser.
 
 [linux_vm] It reaches websites and other services at public IPv4 addresses over TCP, through a proxy at {proxy_address}, which also looks names up.
 [linux_vm] Nothing else leaves it: no UDP, so no DNS, NTP or QUIC of its own; ping is answered only by its own virtual network; port 25 is closed; and nothing on the computer it runs on can be reached, nor the network around that computer, nor that network's own internet address.

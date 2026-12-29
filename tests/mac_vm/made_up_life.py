@@ -113,7 +113,7 @@ def main() -> int:
             shell("sleep 0.5; echo last"),
         )
         check("start", start())
-        check("the model works", wait(lambda: mind.at > 5), mind.log)
+        check("the model works", wait(lambda: mind.at > 5, 180), mind.log)  # (a first start loads much)
         said = answers()
         check("commands run as the AI's account", "persistence-sandbox" in said, said[-3000:])
         check("its files are kept", "> kept\n> made" in said, said[-3000:])

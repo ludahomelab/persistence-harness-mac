@@ -49,7 +49,7 @@ def main() -> int:
 
     threading.Thread(target=server.serve_forever, daemon=True).start()
     mind = server.mind
-    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_PORT": "8799",
+    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_PORT": "8799", "PERSISTENCE_CONTEXT": "65536",
            "PERSISTENCE_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1"}  # fmt: skip
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
 
@@ -83,7 +83,7 @@ def main() -> int:
             shell("id -un; echo kept > /memory/a.txt; echo made > /tmp/b.txt; cat /memory/a.txt /tmp/b.txt"),
             {"tool": "notes_add", "input": {"text": "A note of the test.", "source": "saw"}},
             shell("nohup sleep 300 >/dev/null 2>&1 & echo in the background"),
-            shell("curl -sm9 -o /dev/null -w '%{http_code}' https://example.com; curl -sm3 http://127.0.0.1:8799/ || echo no page"),
+            shell("curl -sm9 -o /dev/null -w '%{http_code}' https://example.com; curl -sm3 --noproxy '*' http://127.0.0.1:8799/ || echo no page; curl -sm9 http://127.0.0.1:8799/"),
             shell("sleep 0.5; echo last"),
         )
         done = script("start.sh")
@@ -93,7 +93,7 @@ def main() -> int:
         check("commands run as the AI's account", "persistence-sandbox" in said, said[-3000:])
         check("its files are kept", "> kept\n> made" in said, said[-3000:])
         check("its note is kept", "A note of the test." in "".join(p.read_text() for p in (life / "world").rglob("always-loaded.md")))
-        check("internet, and not the page", "200no page" in said, said[-3000:])
+        check("internet, and not the page", "200no page\n" in said and "not allowed: 127.0.0.1" in said, said[-3000:])
         check("a background program goes on", bool(sandbox_world.programs()))
         check("a second start changes nothing", "running already" in script("start.sh").stdout)
         done = script("stop.sh")

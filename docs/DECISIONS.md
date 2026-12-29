@@ -1,0 +1,52 @@
+# Decisions
+
+Every choice that was made while building the Mac version, and why. Written by Claude. Nobody was
+asked on the way; this is the place to disagree with one.
+
+## The Mac it is made for
+
+- **macOS Sonoma 14 on Intel, in a VM.** That is what the owner's VM is. The installer also takes 15 and 26,
+  and Apple silicon, because nothing had to be given up for them.
+- **No Apple ID, iCloud, App Store or developer account.** The program is loaded from GitHub and python.org.
+  Its app is a folder that the installer makes on the Mac itself, so macOS has nothing to check.
+- **Sonoma gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing
+  for Sonoma between September and mid December while 15 and 26 got theirs. So the VM should do
+  nothing else, and stay behind Proxmox.
+
+## The wall around the AI
+
+- **The VM is the AI's machine. There is no second VM in it.** Nested virtual machines on a Proxmox
+  Mac would be slow and fragile.
+- **An account of its own, and a sandbox around it.** `persistence-sandbox` has no password, no login, no
+  administrator rights and none of the owner's groups. Every command runs in macOS's `sandbox-exec` with a
+  list of what is allowed. Either of the two alone would hold most of it. `sandbox-exec` is marked as
+  deprecated by Apple, still there in macOS 26, and used by Apple's own programs.
+- **The same web filter as on Windows and Linux** (`vm/egress_proxy.py`), in place of the smaller one that
+  the first Mac port had. The rules, the limits, the log and the wall around Link's relays are then
+  one text, and a repair in one is a repair in all. What it asks of the system on a Mac is in
+  `vm/macproc.py`. Where it cannot learn which network card leads out, commands run without internet.
+- **The AI's commands reach one address on this Mac: the filter's port.** Not the page, not the model's
+  server, not the home network, not Proxmox, not a relay.
+
+## Python and its parts
+
+- **Python 3.13 on Intel, 3.14 on Apple silicon.** `onnxruntime`, which searches the AI's archive, has no
+  Intel build after 1.23.2, and that one is made for up to 3.13. 3.13.17 is the last with an installer
+  from python.org. It is checked by its sum before it is opened.
+- **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
+  calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
+
+## How it is tested
+
+- **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.
+  GitHub has no Sonoma any more, so 15 on Intel stands in for it. These are virtual machines too.
+  What they cannot show stays on the list for the real VM: Sonoma itself, Proxmox's screen and network
+  card, and macOS's questions for permission (System Integrity Protection is off on GitHub's Macs).
+- **With a made-up model.** No real model, key or paid service was used.
+
+## Working in this repository
+
+- **The Windows and Linux files stay**, also those that a Mac never runs. A later change on Windows can
+  then be merged without conflicts.
+- **What another version already repaired was taken as its own commit** (`git cherry-pick -x`), with its
+  author.

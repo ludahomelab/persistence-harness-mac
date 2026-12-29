@@ -50,6 +50,7 @@ def main() -> int:
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
     from harness import sandbox_world
     from harness.sandbox_paths import USER, internet_file, owners
+    from harness.world.shell import CommandUnconfirmed
 
     if problem := sandbox_world.account_problem():
         print(problem)
@@ -81,7 +82,10 @@ def main() -> int:
     gateway = subprocess.run("/sbin/route -n get default | awk '/gateway/{print $2}'", shell=True, capture_output=True, text=True).stdout.strip()
 
     def run(command: str, seconds: float = 40) -> str:
-        done = shell.run(command, seconds)
+        try:
+            done = shell.run(command, seconds)
+        except CommandUnconfirmed as error:  # (it ended the very program that watches it, so nobody saw its end)
+            return f"{error}\n[exit unknown]"
         return f"{done.output.strip()}\n[exit {done.exit_code}]"
 
     def wall(what: str, command: str, held=None, seconds: float = 40) -> None:

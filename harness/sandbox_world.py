@@ -819,6 +819,9 @@ def clean_env(life: Path) -> dict:
         "PYTHONUSERBASE": f"{home}/.local",
         # (Homebrew's Python wants this said. The AI's account can only add to its own home.)
         "PIP_BREAK_SYSTEM_PACKAGES": "1",
+        # (pip would ask macOS about the certificate of its server, which the sandbox does not let it. It
+        # then uses its own list of authorities.)
+        "PIP_USE_DEPRECATED": "legacy-certs",
         "MAMBA_ROOT_PREFIX": f"{home}/.mamba",
         "USER": USER,
         "LOGNAME": USER,

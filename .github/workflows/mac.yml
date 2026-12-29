@@ -39,10 +39,14 @@ jobs:
           enableCrossOsArchive: false
       - name: The AI's account
         run: macos/setup-sandbox.sh
-      - name: A whole run with a made-up model, installed first
+      - name: Python and the parts
         run: |
           mkdir -p /Users/Shared/ph-test && chmod 711 /Users/Shared/ph-test
-          python3 tests/mac_vm/made_up_life.py /Users/Shared/ph-test/run
+          macos/install.sh --parts-only
+          .venv/bin/python -VV; du -sh .venv /Library/Frameworks/Python.framework/Versions/* "$PERSISTENCE_SUPPORT/embedding"
+      - name: A whole run with a made-up model, installed first
+        run: |
+          .venv/bin/python tests/mac_vm/made_up_life.py /Users/Shared/ph-test/run
       - name: The program's own check
         if: always()
         run: .venv/bin/python -m macos.selftest

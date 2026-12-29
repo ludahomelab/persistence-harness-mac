@@ -33,6 +33,10 @@ echo "Loading the parts the harness needs..."
 "$PYTHON" -m pip install --quiet --disable-pip-version-check --only-binary :all: -r "$SUPPORT/packages.txt"
 echo "Loading the model that searches the AI's own archive (1.3 GB, once)..."
 "$PYTHON" -m macos.search_model "$SUPPORT/embedding"
+if [[ "${1:-}" == --parts-only ]]; then
+  echo "The parts are here. Nothing else was set up."
+  exit 0
+fi
 
 BACKEND="${PERSISTENCE_BACKEND:-openai-local}"
 ENGINE="" MODEL=""

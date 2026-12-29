@@ -49,6 +49,7 @@ def tried(data: Path, storage: Path, small: Path) -> None:
         disk("create", "-size", "2g", "-type", "SPARSE", "-fs", "APFS", "-volname", f"ph-{name}", small / name)
     connect("runs", "-mountpoint", storage)
     was = storage.stat().st_dev
+    subprocess.run([sys.executable, "-m", "macos.first"], cwd=ROOT, check=True)
     page = opened(data)
     if not check("the program is open", page):
         return
@@ -91,7 +92,9 @@ def main() -> int:
         closed()
         for place in (storage, small / "other"):
             if place.is_mount():
-                until(lambda: disk("detach", place), 30, 2) or disk("detach", "-force", place)
+                until(lambda: disk("detach", place), 30, 2)
+            if place.is_mount():
+                disk("detach", "-force", place)
         storage.rmdir()
         if aside.exists():
             aside.rename(storage)

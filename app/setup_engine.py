@@ -25,7 +25,7 @@ def _try(given: dict, seconds: int) -> dict:
     """What harness.engine_test found. It and all it started end with this program, or at stop()."""
     from harness.world.shell import _kill, start_tied
 
-    python = str(Path(sys.executable).with_name("python.exe"))
+    python = sys.executable if sys.platform == "darwin" else str(Path(sys.executable).with_name("python.exe"))
     try:
         proc = start_tied(
             [python, "-B", "-m", "harness.engine_test"],

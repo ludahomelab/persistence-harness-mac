@@ -251,22 +251,37 @@ def _darwin_start(pid: int) -> int | None:
     return seconds * 1_000_000 + micro if seconds > 0 else None
 
 
-def sysctl(name: tuple[int, ...]) -> bytes:
-    """What the macOS kernel answers for these numbers. Empty when it does not."""
+def _libc():
     global _LIBC
     if _LIBC is None:
         _LIBC = ctypes.CDLL(None, use_errno=True)
-    asked, size = (ctypes.c_int * len(name))(*name), ctypes.c_size_t(0)
+    return _LIBC
+
+
+def _answer(ask) -> bytes:
+    """What the kernel says, in a room of the size it names. The size can grow in between."""
+    size = ctypes.c_size_t(0)
     for _ in range(5):
-        if _LIBC.sysctl(asked, len(name), None, ctypes.byref(size), None, 0) or not size.value:
+        if ask(None, ctypes.byref(size)) or not size.value:
             return b""
         size.value += size.value // 4
         room = ctypes.create_string_buffer(size.value)
-        if not _LIBC.sysctl(asked, len(name), room, ctypes.byref(size), None, 0):
+        if not ask(room, ctypes.byref(size)):
             return room.raw[: size.value]
         if ctypes.get_errno() != errno.ENOMEM:
             return b""
     return b""
+
+
+def sysctl(name: tuple[int, ...]) -> bytes:
+    """What the macOS kernel answers for these numbers. Empty when it does not."""
+    asked = (ctypes.c_int * len(name))(*name)
+    return _answer(lambda room, size: _libc().sysctl(asked, len(name), room, size, None, 0))
+
+
+def sysctl_named(name: bytes) -> bytes:
+    """The same by its name, like b"net.inet.tcp.pcblist_n"."""
+    return _answer(lambda room, size: _libc().sysctlbyname(name, room, size, None, 0))
 
 
 def _linux_listeners(with_host: bool = False):

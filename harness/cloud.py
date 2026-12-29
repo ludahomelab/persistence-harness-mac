@@ -224,6 +224,7 @@ def of(s: Settings) -> Connection:
 def _replace(path: Path, data: bytes) -> None:
     new = path.with_name(f"{path.name}.{os.urandom(8).hex()}.new")
     try:
+        new.touch(0o600)  # (on Linux and the Mac: for this account alone, from its first moment)
         new.write_bytes(data)
         os.replace(new, path)
     finally:

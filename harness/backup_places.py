@@ -282,7 +282,8 @@ def problems(folder: str, *, apart: tuple[Path, ...] = (), home: Path | None = N
     `home`: as in `_parts`."""
     path = Path(folder)
     if not place._PATH.fullmatch(folder):
-        return ["Give a full path on a drive of this PC, like E:\\Copies."]
+        like = "a drive of this PC, like E:\\Copies" if os.name == "nt" else "this machine, like /srv/copies"
+        return [f"Give a full path on {like}."]
     inside = any(path.is_relative_to(part) for part in _parts(home))
     if inside or any(path.is_relative_to(p) or p.is_relative_to(path) for p in apart):
         return ["This folder belongs to the program itself. Choose another one."]

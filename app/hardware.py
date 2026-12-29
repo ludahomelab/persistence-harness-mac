@@ -18,6 +18,10 @@ from pathlib import Path
 
 from app import system
 
+MAC = sys.platform == "darwin"
+if MAC:
+    from macos import computer
+
 GB = 2**30
 VENDORS = {0x10DE: "NVIDIA", 0x1002: "AMD", 0x1022: "AMD", 0x8086: "Intel"}
 RECOMMENDED_MEMORY_GB, RECOMMENDED_CARD_GB = 48, 12
@@ -60,6 +64,8 @@ def _cores() -> int | None:
 
 
 def processor() -> dict:
+    if MAC:
+        return computer.processor()
     name = system.read_value(
         r"HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString"
     )
@@ -91,6 +97,8 @@ class _MEMORYSTATUS(ctypes.Structure):
 
 def memory() -> dict:
     """installed: what is built in. usable: what Windows can use. free: right now."""
+    if MAC:
+        return computer.memory()
     installed = usable = free = None
     try:
         status = _MEMORYSTATUS(length=ctypes.sizeof(_MEMORYSTATUS))
@@ -318,6 +326,8 @@ def engine_parts(cards: list | None) -> list:
 
 def _volume(root: str) -> tuple[int, str] | None:
     """(drive type, file system) of "C:\\": type 2 removable, 3 fixed, 4 network."""
+    if MAC:
+        return computer.volume(root)
     try:
         kind = ctypes.windll.kernel32.GetDriveTypeW(root)
         name = ctypes.create_unicode_buffer(64)
@@ -331,6 +341,8 @@ def _volume(root: str) -> tuple[int, str] | None:
 
 def drives() -> list:
     """Fixed and removable drives with their free space."""
+    if MAC:
+        return computer.drives()
     try:
         mask = ctypes.windll.kernel32.GetLogicalDrives()
     except (OSError, AttributeError):
@@ -439,6 +451,8 @@ def machine_size(threads: int | None, memory_gb: float | None) -> dict:
 
 def new_machine() -> dict:
     """The setting of a new run with a machine, for this PC as it is now."""
+    if MAC:
+        return {}  # (its computer is an account on this Mac, not a machine with a size)
     return {"machine_profile": machine_size(os.cpu_count(), memory()["usable_gb"])}
 
 

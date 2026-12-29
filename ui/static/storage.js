@@ -139,8 +139,18 @@ function copiesNodes(first, lostOnly = false) {
   function show(d) {
     if (lostOnly) return box.replaceChildren(...lostNodes(d), said);
     const input = el("input", { id: "copies-folder", type: "text", autocomplete: "off", spellcheck: "false", placeholder: "E:\\Backups", value: d.new_runs });
+    const choose = S.info.choose_folder && el("button", { id: "copies-choose", type: "button", text: "Choose…", onclick: async () => {
+      choose.disabled = true;
+      say("Choose the folder in the window that opens on this PC.");
+      try {
+        const { folder } = await post("/api/models/choose", {}, 620000);
+        say("");
+        if (folder) { input.value = folder; input.focus(); }
+      } catch (e) { say(refusal(e), true); }
+      finally { choose.disabled = false; }
+    } });
     const form = el("form", { class: "row", onsubmit: (e) => { e.preventDefault(); act("/api/app/backups", { folder: input.value.trim() }); } },
-      el("label", { for: "copies-folder", text: "Folder for the backups of new runs" }), input, el("button", { type: "submit", text: "Save" }));
+      el("label", { for: "copies-folder", text: "Folder for the backups of new runs" }), input, choose, el("button", { type: "submit", text: "Save" }));
     const about = !d.new_runs ? "Empty: each new run keeps them in its own folder, on the same drive. Another drive is safer."
       : d.problems.length ? d.problems.join(" ") : d.same_drive ? "This is the same drive as the runs. If that drive fails, both are gone." : "Each new run gets a folder of its own there.";
     box.replaceChildren(el("h3", { class: "with-info" }, "Where backups go", infoButton("what a backup holds", COPY_HOLDS)), form,

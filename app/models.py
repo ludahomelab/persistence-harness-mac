@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 import tomllib
@@ -47,6 +48,10 @@ from app.setup_work import Plan, Tools, Work, engine_files, items, leftovers
 from harness import context_limits, context_size, gguf, place
 from harness.model_choices import ModelChoices, label
 from harness.run_selection import model_of
+
+MAC = sys.platform == "darwin"
+if MAC:
+    from macos import app_side
 
 ROUTE = "/api/models"
 LOOKS = frozenset({f"{ROUTE}/list", f"{ROUTE}/files"})
@@ -208,6 +213,8 @@ class Models:
             if act not in ACTS:
                 raise Refused("There is nothing to send here.", HTTPStatus.METHOD_NOT_ALLOWED)
             given = {name: value for name, value in (body or {}).items() if name not in NAMED}
+            if MAC and act not in app_side.MODEL_ACTS:
+                raise Refused(app_side.NO_ENGINE)
             if act == "choose":
                 return HTTPStatus.OK, self._choose(given, here=asker is None)
             return HTTPStatus.OK, getattr(self, f"_do_{act.replace('-', '_')}")(given)
@@ -227,7 +234,8 @@ class Models:
                 "adding": [self._job(job) for job in self.kept["jobs"]],
                 "offers": self._offers(),
                 "folders": {"opened": self._opened(), "suggested": self._suggested()},
-                "engine_free": self._engine_free(),
+                "engine_free": "" if MAC else self._engine_free(),
+                **({"no_engine": app_side.NO_ENGINE} if MAC else {}),
                 "server": self.server.shown(),
             }
 
@@ -407,6 +415,8 @@ class Models:
 
 
     def _offers(self) -> list[dict]:
+        if MAC:
+            return []
         parts, listed = self.out.tools.parts, set()
         for entry in self._entries():
             listed.update(self._files_of(entry))
@@ -456,6 +466,8 @@ class Models:
         return [{"id": _digest(path)[:12], "path": path} for path in self.kept["folders"]]
 
     def _suggested(self) -> list[str]:
+        if MAC:
+            return []
         homes = [self.out.home() / name for name in HOMES]
         homes += [Path(folder) for row in self._rows() for folder in row["own"]]
         good = (home for home in dict.fromkeys(homes) if home.is_dir() and not self._is_open(home))

@@ -135,6 +135,13 @@ def main() -> int:
             check("at login it opens hidden, and no run", plistlib.loads(entry.read_bytes())["ProgramArguments"][-1] == "--hidden")
 
     # ---- the window to choose a folder ------------------------------------------------------------------
+    # (once by itself, for what macOS says about it: a window with a fault stands there as well)
+    alone = subprocess.Popen([sys.executable, ROOT / "macos" / "choose_folder.py", "A test"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    time.sleep(4)
+    stayed = alone.poll() is None
+    alone.terminate()
+    said = alone.communicate()[1]
+    check("the window to choose a folder has no fault", stayed and not any(word in said for word in ("expecting void", "ValueError", "Traceback")), said[-1500:])
     answer = []
     asking = threading.Thread(target=lambda: answer.append(page.post("/api/models/choose")), daemon=True)
     asking.start()

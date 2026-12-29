@@ -278,6 +278,25 @@ class CheckpointOnAMac(unittest.TestCase):
             checkpoint._scratch("/Users/Shared/made-up/life", Path("/tmp"))
 
 
+@unittest.skipUnless(MAC, "macOS's own AppleScript")
+class AppleScripts(unittest.TestCase):
+    def test_macos_understands_each_of_them(self):
+        """What they say of a fault is thrown away, so a word that macOS keeps for itself was never seen."""
+        menu = (ROOT / "macos" / "menu.py").read_text(encoding="utf-8")
+        shell = (ROOT / "macos" / "terminal.sh").read_text(encoding="utf-8")
+        scripts = {
+            "notice": re.search(r"text = '(on run .*end run)'", menu)[1].replace("\\n", "\n"),
+            "window": re.search(r"^on run .*?^end run$", shell, re.M | re.S)[0],
+        }
+        for name, script in scripts.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                done = subprocess.run(
+                    ["/usr/bin/osacompile", "-o", f"{folder}/a.scpt", "-e", script],
+                    capture_output=True, text=True, check=False,
+                )  # fmt: skip
+                self.assertEqual(done.returncode, 0, done.stderr)
+
+
 @unittest.skipUnless(MAC, "macOS's own window")
 class FolderWindow(unittest.TestCase):
     def test_its_timer_gives_macos_no_answer(self):

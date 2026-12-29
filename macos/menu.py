@@ -244,7 +244,7 @@ def run(hidden: bool) -> int:
         @objc.python_method
         def _notify(self, title, words):
             """macOS's own notice. It needs no yes for this app alone, and nothing waits for it."""
-            text = 'on run given\ndisplay notification (item 2 of given) with title (item 1 of given)\nend run'
+            text = 'on run argv\ndisplay notification (item 2 of argv) with title (item 1 of argv)\nend run'
             subprocess.Popen(["/usr/bin/osascript", "-e", text, title[:100], words[:300]],
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
 

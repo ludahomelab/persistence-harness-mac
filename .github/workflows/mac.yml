@@ -2,8 +2,8 @@ name: Mac
 
 # On GitHub's own Macs, which are free for a public repository. Two are Intel, as a macOS VM on
 # Proxmox is. There is none with Sonoma (14) any more, so 15 stands in for it. A made-up model answers.
+# A push to a branch runs it, and a pull request from that branch shows the same checks.
 on:
-  pull_request:
   push:
     branches: ["mac/**"]
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mac-${{ github.head_ref || github.ref_name }}
+  group: mac-${{ github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -22,6 +22,8 @@ jobs:
       matrix:
         os: [macos-15-intel, macos-26-intel, macos-26]
         what: [run, app, parts]
+        exclude:  # (the parts are the same on both Intel ones)
+          - { os: macos-26-intel, what: parts }
     name: ${{ matrix.os }} ${{ matrix.what }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

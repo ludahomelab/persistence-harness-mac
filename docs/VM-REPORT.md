@@ -5,7 +5,7 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Step 4: all 50 walls of the current file hold. Step 6 runs in a fresh folder, with both repairs and pull request 8. After it: the app by hand.
+- **Current step:** Steps 1, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. Now by hand: the browser in the Live view, the pages, the menu.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
@@ -120,11 +120,12 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
 5. **Whole run (`tests/mac_vm/made_up_life.py`) - PASS.** `0 failed`, 26 checks, exit 0, with the made-up model. Start, work, gentle
    stop, start again, emergency stop ("within ten seconds"), the model's server gone and back, an end by force, and no key in any log.
    - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
-6. **The app (`tests/mac_vm/app.py`) - first run: `1 failed`, running again. By hand: not done yet.**
+6. **The app (`tests/mac_vm/app.py`) - PASS in a fresh folder, with the repairs: `0 failed`, 45 checks, exit 0. By hand: begun.**
    - The one failure of the first run was the folder window (fault 2 above). The owner's Enter most likely only closed its error message.
    - Second run: ended early by the fault in the test. Third run: `9 failed`, most of them from fault 1, as an older run was open. Fourth run, with
      both repairs, in the same used folder: `7 failed`. The new run took a model of an earlier test, whose made-up server was gone (`ConnectError`).
-     So the test needs a fresh folder. It runs in one now.
+     So the test needs a fresh folder. Fifth run, in a fresh one: `0 failed`. The picture shows a whole folder window.
+   - Small: each opening of the app adds one more tab to Safari. The old ones stay and say "Reconnecting...".
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
      Pictures 1 and 2 were taken before that and show only the empty background.

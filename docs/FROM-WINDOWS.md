@@ -28,7 +28,7 @@ Three words: **as is** (the same file does it here), **Mac version** (something 
 | `dd89832` A model server by address, key and name | as is | `app/servers.py`, `harness/endpoint.py`. It is the normal case here. The key lies in a sealed file. |
 | `664f3ef` Context size that oMLX and vLLM report | as is, and also in the installer | `SIZES` in `app/servers.py`. |
 | `f9fe67f`, `03c86ef` One other Tailscale account may ask to connect | as is, with a Mac's way to see who connects | `app/entry.py`, `macos/neighbours.py` |
-| `fe0b51d`, `bd7127c`, `368701d`, `a2f3718`, `e3616c1`, `884dabe`, `611a67c` Training data and lessons | as is | `harness/training_*.py`, `ui/lessons.py`. At this Mac only, as at the PC on Windows. |
+| `fe0b51d`, `bd7127c`, `368701d`, `a2f3718`, `e3616c1`, `884dabe`, `611a67c` Training data and lessons | as is | `harness/details/training.py`, `ui/lessons.py`. At this Mac only, as at the PC on Windows. |
 | `bd3a378`, `4b710df`, `cda1532` The connection to an AI in another harness (Link) | as is | `harness/peer*.py`. Off until the owner makes a connection. |
 
 ## Taken over from the Linux version

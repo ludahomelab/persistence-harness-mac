@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from harness import sandbox_world  # noqa: E402
+from harness import sandbox_paths, sandbox_world  # noqa: E402
 from vm import egress_proxy  # noqa: E402
 
 MAC = sys.platform == "darwin"
@@ -66,9 +66,9 @@ def the_network() -> None:
 def the_filter() -> None:
     folder = Path(tempfile.mkdtemp())
     life = folder / "life"
-    logs = sandbox_world.filter_logs(life)
+    logs = sandbox_paths.filter_logs(life)
     logs.mkdir(parents=True)
-    switch = sandbox_world.internet_file(life)
+    switch = sandbox_paths.internet_file(life)
     switch.write_text(json.dumps({"on": True, "id": "a" * 32, "run": ""}))
     command = sandbox_world.filter_command(life, os.getpid(), "local")
     command[command.index("--port") + 1] = "0"

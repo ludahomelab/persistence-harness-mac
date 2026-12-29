@@ -8,6 +8,7 @@ was loaded from the internet is held back. The program itself stays where it was
 
 import json
 import os
+import platform
 import plistlib
 import shlex
 import shutil
@@ -49,12 +50,14 @@ def script(python: Path, support: str) -> str:
         'display alert "Persistence Harness was moved" message "Its folder is not at the place it was '
         'installed from. Open “Install Persistence Harness” in that folder once more." as critical'
     )
+    # An app that is a script is started as one for Intel on Apple silicon, where Rosetta is installed.
+    native = "/usr/bin/arch -arm64 " if platform.machine() == "arm64" else ""
     return (
         "#!/bin/bash\n"
         f"cd {shlex.quote(str(HERE))} 2>/dev/null && [ -x {shlex.quote(str(python))} ] || "
         f"exec /usr/bin/osascript -e {shlex.quote(gone)}\n"
         "umask 077\n"
-        f'{named}exec {shlex.quote(str(python))} -B -m macos.menu "$@"\n'
+        f'{named}exec {native}{shlex.quote(str(python))} -B -m macos.menu "$@"\n'
     )
 
 
@@ -69,6 +72,7 @@ def information(version: str) -> dict:
         "CFBundleShortVersionString": version,
         "CFBundleVersion": version,
         "LSMinimumSystemVersion": "14.0",
+        "LSArchitecturePriority": [platform.machine()],
         "LSUIElement": True,  # (it lives in the menu bar, not in the Dock)
         "NSHighResolutionCapable": True,
     }

@@ -2,8 +2,8 @@
 
 A program that lets an AI model go on by itself, with a memory of what it does. You can
 write to it, watch it and stop it. This version runs on macOS, and is made for a **macOS
-virtual machine that does nothing else**. The AI gets an account of its own there, with a shell,
-a browser and the internet. The model itself runs somewhere else: on another computer in
+virtual machine that does nothing else**. The AI gets an account of its own there, with a shell, the
+internet and, where macOS lets one run, a browser. The model itself runs somewhere else: on another computer in
 your network, or at a company if you want that.
 
 ![Live view: its thoughts, and a message that waits](app/docs/how-to/pictures/live-view.png)

@@ -4,10 +4,8 @@ import argparse
 import json
 import os
 import re
-import socket
 import ssl
 import sys
-from contextlib import suppress
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
@@ -15,6 +13,7 @@ import httpx
 
 from . import cloud, context_limits
 from .config import Settings
+from .cut import cut
 from .local_client import DONE, LocalModel, to_openai_messages
 from .model import ModelFatal, ModelUnavailable, Verdict
 from .naming import second
@@ -247,10 +246,7 @@ class EndpointModel(LocalModel):
         sock = self._socket
         if sock is not None:
             self._cancel_reason = reason
-            with suppress(OSError):
-                socket.socket.shutdown(sock, socket.SHUT_RDWR)
-            with suppress(OSError):
-                sock.close()
+            cut(sock)
 
     def _model_records(self) -> list[dict]:
         try:

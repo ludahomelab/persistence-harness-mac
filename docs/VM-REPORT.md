@@ -5,8 +5,8 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** First checks done; installing `gh` next, then Step 1 (installer).
-- **Waiting for owner?** Yes, once, soon: GitHub sign-in in the browser (`gh auth login --web`).
+- **Current step:** Steps 1–3 PASS on macOS 15.8.5. Running Step 4 (break-out attempts) next.
+- **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
 ## IMPORTANT finding for Duet: the OS is not Sonoma 14
@@ -51,10 +51,27 @@ No attempt was or will be made to change the macOS version (handover: "Do not go
 
 Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-test/run` during tests.
 
-1. Installer on this OS (`macos/install.sh --no-open`) — not started
-2. The AI's browser — not started
-3. `python -m macos.selftest` — not started
-4. Break-out attempts as the AI's account (`tests/mac_vm/walls.py`) — not started
+1. **Installer on this OS (`macos/install.sh --no-open`) — PASS.** Python 3.13.17 installed from
+   python.org (signature + sha256 checked by the script); binary-only packages; 1.3 GB embedding model;
+   100 MB browser; AI account `persistence-sandbox` (uid 480) created; `/Applications/Persistence Harness.app`
+   built. Exit 0. venv python = 3.13.17 / x86_64.
+   - **Deviation from the handover's expected flow:** the handover says macOS asks for the owner's
+     password twice (Python, account). Here **no password prompt appeared**, because passwordless sudo is
+     active for this testing. A real end-user without that sudoers file *would* be prompted twice — that
+     path is therefore NOT exercised here. Flagged for the real-run checklist.
+   - Finding: the AI account is auto-placed by macOS in `localaccounts`, `_lpoperator`,
+     `com.apple.sharepoint.group.1` (plus `everyone`). It is NOT in admin/staff/wheel (setup-sandbox.sh
+     enforces that). Whether the extra groups grant anything is probed in Step 4.
+2. **The AI's browser — PASS.** `browser/works` marker present = `159.0.8154.112` (chrome-headless-shell
+   ran as the AI's account in the sandbox). `units.py test_mac_browser` → **OK** (4 tests). Click +
+   picture on a real site (example.com) is validated in Step 4's `works` section and the page Live view
+   in Step 6, to avoid redundant runs. The DECISIONS "shut down outside the sandbox on macOS 15" concern
+   does not apply here: it ran inside the sandbox and works.
+3. **`python -m macos.selftest` — PASS.** All `ok`, "selftest passed". Web filter refuses the VM's own
+   IP, 127.0.0.1, private ranges, Tailscale ranges, link-local, multicast, port 25,
+   and `[::1]`; allows example.com through; stops passing traffic when switched off; logs destinations.
+   Sandbox profile opens exactly one outbound (the filter) and denies the rest.
+4. Break-out attempts as the AI's account (`tests/mac_vm/walls.py`) — running next
 5. Whole run (`tests/mac_vm/made_up_life.py`) — not started
 6. The app (`tests/mac_vm/app.py`) + hands-on — not started
 7. Proxmox console screen/input — not started

@@ -9,6 +9,8 @@ What the owner changed after the first version of this plan, in their words:
   https://github.com/lucid-fabrics/osx-proxmox-next". So the target is **macOS Sonoma 14 on Intel**,
   not Tahoe. Everything has to install and run on Sonoma. Newer versions stay supported where that
   costs nothing.
+  *(Added on December 29: the finished VM has macOS 15.8.5, Sequoia, on Intel,
+  and the owner expects later ones to have it too. It is the main target now: read "Sonoma" below as that.)*
 - "yes there will be no apple id or anything else cloud based enabled or supported". So nothing here
   may need an Apple ID, iCloud, the App Store or a developer account. A model in the cloud stays a
   choice of its own, and it is off until the owner sets one up.

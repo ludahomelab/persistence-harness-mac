@@ -209,6 +209,20 @@ class TheBackgroundPart(unittest.TestCase):
 class Signatures(unittest.TestCase):
     """For notices on the owner's phone. (On Linux by its own openssl, which reads the same words.)"""
 
+    def test_a_key_that_begins_with_zeros(self):
+        """macOS's openssl writes such a number shorter. The page's notices then said that nothing could be saved."""
+        point = bytes(range(64))
+        for size in (32, 31, 30):
+            inside = b"\x02\x01\x01\x04" + bytes([size]) + b"\x07" * size + b"\xa0\x0a\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07" + b"\xa1\x44\x03\x42\x00\x04" + point
+            self.assertEqual(signing.kept(b"\x30" + bytes([len(inside)]) + inside), signing.HEAD + point + (b"\x07" * size).rjust(32, b"\0"))
+        with self.assertRaises(OSError):
+            signing.kept(b"something else")
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS's own openssl")
+    def test_many_keys(self):
+        for _ in range(600):
+            self.assertEqual(len(signing.new()), 104)
+
     def test_what_it_signs_is_good(self):
         key, other, digest = signing.new(), signing.new(), hashlib.sha256(b"made up").digest()
         made = signing.sign(key, digest)
@@ -261,6 +275,12 @@ class TheApp(unittest.TestCase):
         self.assertEqual([p.name for p in self.folder.iterdir()], [app.name])
         bundle.remove()
         self.assertFalse(app.exists())
+
+    def test_a_mac_that_makes_no_app_for_notices_has_the_program_all_the_same(self):
+        with mock.patch.object(bundle, "_picture"), mock.patch.object(bundle.notice, "make", side_effect=OSError("no")):
+            app = bundle.make()
+        self.assertFalse((app / bundle.notice.INSIDE).exists())
+        self.assertIsNone(bundle.notice.show(app / bundle.notice.INSIDE, "a", "b"))
 
     def test_something_else_of_that_name_is_left_alone(self):
         (self.folder / f"{bundle.NAME}.app").mkdir()

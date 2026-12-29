@@ -90,13 +90,19 @@ def _delete(folder: Path) -> None:
         shutil.rmtree(folder, onexc=writable)
 
 
-def _empty(folder: Path) -> None:
+def _delete_run(folder: Path) -> None:
     """On a Mac the AI's computer lies in the run's own folder, and its files are its account's."""
+    why = ""
     if (folder / "sandbox").is_dir():
         from .sandbox_world import clear_out
 
-        if why := clear_out(folder):
-            raise RemovalError(why)
+        why = clear_out(folder)
+    try:
+        _delete(folder)
+    except OSError:
+        if why:
+            raise RemovalError(why) from None
+        raise
 
 
 class Removal:
@@ -192,8 +198,7 @@ class Removal:
         if os.path.lexists(aside) and (disk := self._disk(aside)):
             vm, key = disk
             run_disks.remove(vm, one.folder, key)
-        _empty(aside)
-        _delete(aside)
+        _delete_run(aside)
         recovery = self._recovery(one)
         put = recovery.with_name(ASIDE + one.run.run_id)
         if os.path.lexists(recovery):

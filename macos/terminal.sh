@@ -7,12 +7,12 @@ close_this_window() {
   [[ "${TERM_PROGRAM:-}" == Apple_Terminal ]] || return 0
   # (after this shell has ended: a window in which something still works asks before it closes)
   nohup /usr/bin/osascript - "$tty" >/dev/null 2>&1 <<'EOF' &
-on run given
+on run argv
   delay 2
   tell application "Terminal"
     repeat with one in windows
       try
-        if tty of selected tab of one is (item 1 of given) then
+        if tty of selected tab of one is (item 1 of argv) then
           close one saving no
           return
         end if

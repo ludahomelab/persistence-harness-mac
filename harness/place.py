@@ -18,6 +18,8 @@ the run's own settings and the list of processes show, and ends as NOT KNOWN."""
 import os
 import re
 import sys
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
@@ -59,6 +61,38 @@ def _full_path(value: str) -> bool:
     if not value.startswith("/") or "\x00" in value or value == "/":
         return False
     return ".." not in Path(value).parts
+
+
+_as_before: ContextVar[int | None] = ContextVar("as_before", default=None)
+
+
+def disk(info: os.stat_result) -> int:
+    """The number of a file's disk, where it goes on meaning the same disk. macOS and Linux number their
+    disks anew at each start, so there it says nothing about a file that was seen before one."""
+    return info.st_dev if sys.platform == "win32" else _as_before.get() or 0
+
+
+def made(info: os.stat_result) -> int | float | None:
+    """When a file was made, where the system knows it."""
+    now = None if _as_before.get() else getattr(info, "st_birthtime", None)
+    return getattr(info, "st_birthtime_ns", None) or now
+
+
+@contextmanager
+def as_before(number: int):
+    """What disk() and made() would have said when the number of a disk was still kept (run_selection._renew)."""
+    token = _as_before.set(number)
+    try:
+        yield
+    finally:
+        _as_before.reset(token)
+
+
+def numbers_before(path: Path) -> list[int]:
+    """The numbers that the disk of `path` may have had: the one of now, and on a Mac the first ones that it gives."""
+    if sys.platform == "win32":
+        return []
+    return [path.stat().st_dev, *(range(0x1000000, 0x1000080) if sys.platform == "darwin" else ())]
 
 
 class PlaceError(Exception):

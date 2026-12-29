@@ -28,6 +28,7 @@ Three words: **as is** (the same file does it here), **Mac version** (something 
 | `f9fe67f`, `03c86ef` One other Tailscale account may ask to connect | as is, with a Mac's way to see who connects | `app/entry.py`, `macos/neighbours.py` |
 | `fe0b51d`, `bd7127c`, `368701d`, `a2f3718`, `e3616c1`, `884dabe`, `611a67c` Training data and lessons | as is | `harness/details/training.py`, `ui/lessons.py`. At this Mac only, as at the PC on Windows. |
 | `bd3a378`, `4b710df`, `cda1532` The connection to an AI in another harness (Link) | as is | `harness/peer*.py`. Off until the owner makes a connection. |
+| `478e07b` (after `8384ff3`) A refused name, address or key says what to change. "harness" may stand beside another word in a name. | as is | `harness/peer_link.py`, `harness/peer_transport.py` |
 
 ## Taken over from the Linux version
 
@@ -51,6 +52,8 @@ The app layer (`app/`, `ui/`) follows the places where the Linux version asks wh
 | A folder for backups could never be chosen, and the backups of a lost run were never found, because both looks asked for a path with a drive letter. | Linux | `harness/backup_places.py`, `harness/backup_return.py`, with `_full_path()` in `harness/place.py` |
 | Deleting a run gave a file write permission where that failed. Off Windows this follows a link, and could change a file outside the run. | Linux | `_delete()` in `harness/run_removal.py` |
 | The page's server asked for the computer's own name before it answered. Where nobody answers that, the start waits for many seconds. | Windows, Linux (rarely) | `server_bind()` in `app/front.py`, `ui/server.py` |
+| Going back to a checkpoint opened the run's archive as a plain file. Off Windows, closing it takes away every lock that the same program holds on it. The run's next stop then deleted the archive's log under the page, which read old or mixed entries from then on ("database disk image is malformed"). The archive itself was whole. | Linux | `_files()` in `harness/checkpoint_load.py`, and a second guard in `ui/db.py` |
+| After a restart of the computer the page could not open any run ("The registered storage roots have changed"): the program kept the number of the disk with each run, and macOS numbers its disks anew at each start. Linux does so too for some disks and file systems (more than one disk, Btrfs, ZFS). The runs stay whole. | Linux | `disk()` and `made()` in `harness/place.py`, used in `harness/run_library.py`, `harness/run_prepare.py`, `harness/backup.py`, `harness/world/runs.py`. Real runs that are there already need `_renew()` in `harness/run_selection.py` as well, or they are refused after the update |
 
 The other way round: a read that waits for the model is now only shut and not closed when it is cut
 (`harness/cut.py`). Only macOS needs that.

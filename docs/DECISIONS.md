@@ -102,6 +102,10 @@ asked on the way; this is the place to disagree with one.
 - **The icon is an app that the installer makes on this Mac.** A folder with a name, a picture and one line
   that starts the program. Made here, it needs no signature and no notarization. It is not in the Dock: it
   lives in the menu bar, as programs do that go on without a window.
+- **macOS's notices come from a second, tiny app inside the first** (`macos/notice.py`). macOS shows a notice only for an app that its owner
+  has allowed, and asks for that once. A notice sent by a script counts as Script Editor's, which macOS never asks for: nothing is seen, and nothing is said
+  (found on macOS 15.8.5). The icon's own program counts as "Python". So macOS itself makes a small app out of a few lines at the installation, with
+  the program's name and picture. The first notice comes when the app is first opened, so that macOS asks while the owner is there.
 - **The page stays in the browser.** An own window would need a second kind of program to look after, and
   the page is made for browsers. The menu's "Open" and a second double-click bring the page that runs.
 - **Quit stops the run, and says so before.** The run is the owner's, not the icon's: closing the page,
@@ -127,6 +131,12 @@ asked on the way; this is the place to disagree with one.
 - **A checkpoint holds the mind, the notes (`/memory`) and the messages, not the AI's home folder.** On Windows it
   holds the whole disk of the machine. Copying the home at every checkpoint would take much space on a
   small VM. A snapshot of the VM in Proxmox holds everything.
+- **A run is known by its folder, not by the number of its disk** (`disk()` in `harness/place.py`). macOS numbers its disks anew at
+  each start. The first restart of the owner's VM changed 16777223 to 16777224, and the page then opened no run any more. Now a file is
+  known by its own number and the time when it was made, which stay. Runs from before this repair come
+  along at the first start after it (`_renew()` in `harness/run_selection.py`): the program tries the numbers that macOS gives first, and
+  a run is taken over only if nothing but that number is new. The disk's own lasting name (its UUID) would have done as well, but
+  some disks have none.
 
 ## How it is tested
 

@@ -53,8 +53,8 @@ from itertools import islice
 from pathlib import Path
 from typing import Any, Optional
 
-from . import backup_places, internet_switch
-from .config import Settings, _apart
+from . import backup_places, internet_switch, place
+from .config import WITH_COMPUTER, Settings, _apart
 from .control import host_log, one_log_line, write_alert
 from .life_folder import (
     ENDED_FILE,
@@ -714,7 +714,7 @@ def _published_files(db: Path) -> dict[Path, tuple] | None:
 
 def _stamp(path: Path, *, follow: bool = True) -> tuple:
     stat = path.stat(follow_symlinks=follow)
-    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+    return place.disk(stat), stat.st_ino, stat.st_size, stat.st_mtime_ns
 
 
 def files_seen(db: Path) -> str | None:

@@ -51,6 +51,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Callable, Iterator, Optional
 
+from .. import place
 
 MARK = "HARNESS_RUN"
 FOLDER = "cut-runs"
@@ -267,8 +268,7 @@ class Ledger:
             or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
         ):
             raise OSError("cut-run directory identity unavailable")
-        created = getattr(info, "st_birthtime_ns", None)
-        location = f"{info.st_dev}:{info.st_ino}:{created}:{self.folder.absolute()}"
+        location = f"{place.disk(info)}:{info.st_ino}:{place.made(info)}:{self.folder.absolute()}"
         return hashlib.sha256(os.fsencode(location)).hexdigest()
 
     def entries(self) -> list[dict]:

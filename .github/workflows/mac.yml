@@ -15,16 +15,14 @@ jobs:
         os: [macos-15-intel]
     name: ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 20
+    env:
+      PERSISTENCE_SUPPORT: /Users/Shared/ph-test/run
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: |
-          python3 tests/mac_vm/probe.py
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: probe-${{ matrix.os }}
-          path: /tmp/pictures
-          retention-days: 3
+          mkdir -p /Users/Shared/ph-test/run
+          macos/install.sh --no-open 2>&1 | tail -5
+      - run: .venv/bin/python tests/mac_vm/restart.py /Users/Shared/ph-test/run

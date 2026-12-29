@@ -16,7 +16,7 @@ from contextlib import closing, contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import backup_places, internet_switch, no_run, run_disks
+from . import backup_places, internet_switch, no_run, place, run_disks
 from .config import OLD_DOOR_KEYS, WITH_COMPUTER, Settings, door_of_old
 from .fixture_targets import direct
 from .life_folder import LIFE_FILE, OPENING_FILE, LifeError, _strata_digest
@@ -543,7 +543,8 @@ class RunSelection:
                 db.execute("INSERT INTO choices VALUES (1, ?, NULL, NULL)", (key,))
                 db.execute("CREATE TABLE binding (roots TEXT NOT NULL)")
                 db.execute("INSERT INTO binding VALUES (?)", (self._binding,))
-            if db.execute("SELECT roots FROM binding").fetchone() != (self._binding,):
+            registered = db.execute("SELECT roots FROM binding").fetchone()
+            if registered != (self._binding,) and not self._renew(db, *registered):
                 raise SelectionConflict("The registered storage roots have changed.")
             _upgrade(db)
 
@@ -569,6 +570,30 @@ class RunSelection:
                 self._resolve(db, selected, selected, stopped=False)
         if initialize_as is not None:
             _place_for_copies(initial, initialize_as)
+
+    def _renew(self, db, registered: str) -> bool:
+        """Once, for runs from the time when the number of their disk was kept with them (place.disk): if
+        nothing but that number is new, they are known by what stays. A run that differs in anything else
+        keeps what was registered, and is refused as ever."""
+        rows = db.execute("SELECT run_key, kind, signature, archive FROM runs").fetchall()
+
+        def look(key, kind):
+            with suppress(Exception):
+                return _inspect(self._place_of(key, kind), stopped=False, machine=self._machine)[:2]
+
+        for number in place.numbers_before(self._path):
+            with place.as_before(number):
+                if self._root_signature() != registered:
+                    continue
+                seen = {key: look(key, kind) for key, kind, *_ in rows}
+            for key, kind, signature, archive in rows:
+                now, then = look(key, kind), seen[key]
+                if now and then and then[0] == signature:
+                    kept = now[1] if then[1] == archive else archive
+                    db.execute("UPDATE runs SET signature=?, archive=? WHERE run_key=?", (now[0], kept, key))
+            db.execute("UPDATE binding SET roots=?", (self._binding,))
+            return True
+        return False
 
     def _put_no_run(self, db) -> None:
         folder = self._folder(no_run.KEY, "prepared")

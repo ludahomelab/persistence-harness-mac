@@ -25,6 +25,7 @@ import model_server  # noqa: E402
 from page import Page  # noqa: E402
 
 from harness import sandbox_world  # noqa: E402
+from macos import notice  # noqa: E402
 
 FAILED = []
 
@@ -86,6 +87,7 @@ def main() -> int:
         return 1
     app = Path(done.stdout.split("Installed: ")[1].splitlines()[0])
     check("its app is there, with a picture", (app / "Contents" / "Resources" / "icon.icns").is_file(), app)
+    check("and it can send macOS's notices", (app / notice.INSIDE).is_dir())
     check("once more changes nothing", tell(ROOT / "macos" / "install.sh", "--no-open").returncode == 0)
 
     began = time.monotonic()
@@ -123,7 +125,7 @@ def main() -> int:
                               ("settings.js", "power.js", "remote.js", "storage.js", "app.js", "models.js", "run.js", "whole.js")}}.items()}  # fmt: skip
     check("the page speaks of a Mac", not any(left.values()), {n: v for n, v in left.items() if v})
     for path in ("/api/app", "/api/remote", "/api/devices", "/api/notices", "/api/storage", "/api/app/backups", "/api/peer", "/api/runs"):
-        status, said = page.get(path, run=path not in ("/api/storage", "/api/app/backups", "/api/runs"))
+        status, said = page.get(path)
         check(f"the page's {path}", status == 200, (status, said))
     status, said = page.get("/api/app")
     check("nothing is missing after the installer", said.get("repair") == [], said)
@@ -153,14 +155,23 @@ def main() -> int:
         tell("/bin/kill", one)
     asking.join(20)
 
+    def saved(what: str) -> None:
+        """As "Checkpoint" on the page does it, until it says how it ended."""
+        status, began = page.post("/api/checkpoints", {"run_id": page.get("/api/checkpoints")[1].get("run_id"), "name": what})
+        ended = until(lambda: "work" in (n := page.get("/api/checkpoints")[1]) and not n["work"] and n, 180) or {}
+        good = status in (200, 201, 202) and (not began.get("work") or (ended.get("result") or {}).get("ok"))
+        check(what, good and what in json.dumps(ended), (status, began, json.dumps(ended)[-1500:]))
+
     # ---- a model and a run, from the page -----------------------------------------------------------------
+    before = [row["id"] for row in page.get("/api/models/list")[1]["models"]]  # (of an earlier test in this folder: its server is gone)
     status, said = page.post("/api/models/server", {"url": url, "key": "", "model": "", "context": None})
     done = until(lambda: (n := page.get("/api/models/list")[1]["server"])["state"] in ("done", "failed") and n, 180)
     check("a model server in the network is tested and taken into the list", done and done["state"] == "done", (status, said, done))
     status, listed = page.get("/api/models/list")
     check("the page says that no model runs here by itself", listed.get("no_engine"), listed)
     print("        models:", [row.get("name") for row in listed.get("models", listed.get("entries", []))])
-    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True}})
+    model = next((row for row in listed["models"] if row["id"] not in before), {})
+    status, said = page.post("/api/runs/save", {"settings": {"name": "Made-up run", "own_computer": True, "model": {name: model.get(name) for name in ("id", "revision")}}})
     if not check("a run with an account of its own can be made", status == 200, (status, said)):
         return 1
     steps(shell("echo made-up-$((40+2)); id -un; echo kept > /memory/kept.txt"),
@@ -170,7 +181,7 @@ def main() -> int:
     check("it is started from the page", status in (200, 202), (status, said))
     one = until(lambda: heard("made-up-42"), 180)
     if not check("its AI works, as its own account", one and "persistence-sandbox" in one,
-                 (one, page.get("/api/runs/start", False), json.dumps(page.post("/api/power/start-progress"))[-1500:])):
+                 (one, page.get("/api/runs/start"), json.dumps(page.post("/api/power/start-progress"))[-1500:])):
         print(tell("/bin/bash", "-c", f"tail -40 {data}/logs/*.log {data}/storage/prepared/*/data/harness-log.txt {data}/storage/prepared/*/data/ALERT.txt").stdout)
     two = until(lambda: heard("web "), 60) or ""
     check("its AI reaches the web, and neither the page nor the model", "web 200 no page" in two and f"not allowed: {here}" in two, two)
@@ -197,11 +208,17 @@ def main() -> int:
     print(f"        after {time.monotonic() - began:.1f} s")
     ended = until(lambda: (n := page.post("/api/power/emergency-progress")[1]).get("done") and n, 60)
     check("and it says that everything is stopped", ended and ended.get("ok"), json.dumps(ended)[-1200:])
-    steps(shell("echo after-$((2+3))"), shell("sleep 200"))
+    # (what its browser and it leave in its home folder must not stop a checkpoint)
+    steps(shell("browser open https://example.com/ >/dev/null 2>&1; ln -s /usr/bin/true ~/a-link; echo after-$((2+3))"), shell("sleep 200"))
     until(lambda: page.post("/api/power/start")[0] == 200, 40, 2)
     check("Start after an emergency stop", until(lambda: heard("after-5"), 120), mind.log[-1:])
+    saved("a checkpoint of the run at work")
+    check("and it goes on working", until(lambda: page.get("/api/checkpoints")[0] == 200 and sandbox_world.programs(), 30))
     done = tell(ROOT / "macos" / "emergency-stop.sh")
     check("the emergency stop that is double-clicked", done.returncode == 0 and quiet(), done.stdout)
+
+    # ---- what keeps a run safe --------------------------------------------------------------------------------------
+    saved("a checkpoint of the stopped run")
 
     # ---- the background part, the icon and Quit -----------------------------------------------------------------
     steps(shell("echo later-$((3+3))"), shell("sleep 200"))
@@ -219,6 +236,13 @@ def main() -> int:
     check("nothing of it is left", until(lambda: not icons() and not tell("/usr/bin/pgrep", "-f", "app[.]host").stdout, 20), icons())
     tell("/usr/bin/open", app, "--args", "--hidden")
     check("hidden, as at login, it opens without a run", until(lambda: "Made-up run: " in tell(*menu, "--state").stdout, 60) and quiet(), tell(*menu, "--state").stdout)
+    going = subprocess.Popen([*menu, "--quit"], cwd=ROOT, stdout=subprocess.DEVNULL)
+    time.sleep(0.3)
+    tell("/usr/bin/open", app)
+    going.wait(90)
+    time.sleep(5)
+    tell("/usr/bin/open", app, "--args", "--hidden")
+    check("opened in the moment in which it closes, it does not hang", until(lambda: "Made-up run: " in tell(*menu, "--state").stdout, 60), tell(*menu, "--state").stdout)
     check("uninstalling takes the app away and leaves the runs",
           tell(ROOT / "macos" / "uninstall.sh").returncode == 0 and not app.exists() and any((data / "storage" / "prepared").iterdir()))  # fmt: skip
     server.shutdown()

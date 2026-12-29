@@ -5,13 +5,20 @@ asked on the way; this is the place to disagree with one.
 
 ## The Mac it is made for
 
-- **macOS Sonoma 14 on Intel, in a VM.** That is what the owner's VM is. The installer also takes 15 and 26,
-  and Apple silicon, because nothing had to be given up for them.
+- **macOS 15 (Sequoia) on Intel, in a VM.** That is what the owner's VM turned out to be: 15.8.5. It was planned as
+  Sonoma 14, so the installer takes 14 too, and 26 and Apple silicon, because nothing had to be given up for them. **Sonoma was never tested.**
 - **No Apple ID, iCloud, App Store or developer account.** The program is loaded from GitHub and python.org.
   Its app is a folder that the installer makes on the Mac itself, so macOS has nothing to check.
-- **Sonoma gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing
+- **Should a VM have Sonoma: it gets few security repairs now.** Apple's list shows 14.8.10 on December 21, 2026, and nothing
   for Sonoma between September and mid December while 15 and 26 got theirs. So the VM should do
   nothing else, and stay behind Proxmox.
+- **Apple's System Integrity Protection is off in the VM, and the AI's walls do not lean on it.** It keeps even root from changing
+  macOS's own files, and everybody from [looking into its programs](https://developer.apple.com/library/archive/documentation/Security/Conceptual/System_Integrity_Protection_Guide/RuntimeProtections/RuntimeProtections.html).
+  The AI's account is not root and has no way to become it. The account, the file rights, the sandbox and the filter do not need that protection.
+  GitHub's Macs have it off as well, so every attempt to break out was made in just that state. Two were added for it: taking
+  over a program that runs under the AI's account outside its sandbox, as some helpers of macOS do, and a program that signs Apple's
+  private rights to itself. What is weaker: a fault in macOS that makes somebody root would then open macOS itself as well. So the VM
+  is the wall that counts in the end, and nothing of the owner's should be in it. With the protection on, nothing was tested.
 
 ## The wall around the AI
 
@@ -119,9 +126,9 @@ asked on the way; this is the place to disagree with one.
 ## How it is tested
 
 - **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.
-  GitHub has no Sonoma any more, so 15 on Intel stands in for it. These are virtual machines too.
-  What they cannot show stays on the list for the real VM: Sonoma itself, Proxmox's screen and network
-  card, and macOS's questions for permission (System Integrity Protection is off on GitHub's Macs).
+  The first is what the owner's VM has, macOS 15 on Intel. GitHub has no Sonoma any more. These are virtual machines too.
+  What they cannot show stays on the list for the real VM: Proxmox's screen and network
+  card, and macOS's questions for permission. System Integrity Protection is off on them, as in the VM.
 - **With a made-up model.** No real model, key or paid service was used.
 
 ## The Mac version of bricehoehn

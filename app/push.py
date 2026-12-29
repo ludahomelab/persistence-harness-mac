@@ -121,7 +121,7 @@ class _Keys:
 
 
 class _MacKeys:
-    """The same, by Debian's openssl (linux/signing.py)."""
+    """The same, by macOS's own openssl (macos/signing.py)."""
 
     def new(self) -> bytes:
         return signing.new()

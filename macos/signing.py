@@ -52,7 +52,8 @@ def sign(blob: bytes, digest: bytes) -> bytes:
         os.close(writer)
         writer = -1
         done = subprocess.run(
-            [OPENSSL, "pkeyutl", "-sign", "-inkey", f"/dev/fd/{reader}", "-keyform", "DER"],
+            # (the form of the key first: LibreSSL reads the key as soon as it is named)
+            [OPENSSL, "pkeyutl", "-sign", "-keyform", "DER", "-inkey", f"/dev/fd/{reader}"],
             input=digest, capture_output=True, timeout=20, pass_fds=(reader,), check=False,
         )  # fmt: skip
     finally:

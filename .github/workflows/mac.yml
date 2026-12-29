@@ -1,10 +1,7 @@
 name: Probe
 on:
   push:
-    branches: ["mac/**"]
-    paths-ignore: ["docs/**"]  # (reports and papers alone need no Mac)
-  workflow_dispatch:
-
+    branches: ["mac/probe"]
 permissions:
   contents: read
 concurrency:
@@ -12,32 +9,13 @@ concurrency:
   cancel-in-progress: true
 jobs:
   probe:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-15-intel]
-    name: ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 22
-    env:
-      PERSISTENCE_SUPPORT: /Users/Shared/ph-test/run
+    name: macos-15-intel
+    runs-on: macos-15-intel
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: What this Mac is
-        run: tests/mac_vm/facts.sh
-      - uses: actions/cache/restore@v6
-        id: search
-        with:
-          path: /Users/Shared/ph-test/run/embedding
-          key: search-model-${{ runner.os }}-${{ hashFiles('app/parts.json') }}
-      - name: The AI's account
-        run: macos/setup-sandbox.sh
-      - name: Python and the parts
-        run: |
-          mkdir -p /Users/Shared/ph-test && chmod 711 /Users/Shared/ph-test
-          macos/install.sh --parts-only
-          .venv/bin/python -VV; du -sh .venv /Library/Frameworks/Python.framework/Versions/* "$PERSISTENCE_SUPPORT/embedding"
-      - name: The browser
-        run: .venv/bin/python tests/mac_vm/probe.py
+      - run: |
+          python3 -m venv /tmp/v && /tmp/v/bin/pip -q install pyobjc-core==13.1 pyobjc-framework-Cocoa==13.1
+          /tmp/v/bin/python tests/mac_vm/probe.py

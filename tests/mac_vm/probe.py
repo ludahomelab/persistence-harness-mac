@@ -1,25 +1,44 @@
-import os, subprocess, sys, time
+import os, re, subprocess, sys, time
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[2]; sys.path[:0] = [str(ROOT)]
+H = Path("/Users/Shared/ph-test/run"); H.mkdir(parents=True, exist_ok=True); os.chmod(H.parent, 0o711); os.chmod(H, 0o711)
+os.environ["PERSISTENCE_SUPPORT"] = str(H)
 def sh(c, n=60):
     try: return subprocess.run(c, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=n).stdout
     except subprocess.TimeoutExpired as e: return "TIMEOUT " + (e.stdout or b"").decode(errors="replace")[-1500:]
-U = "persistence-sandbox"; H = Path("/Users/Shared/ph-test/c"); H.mkdir(parents=True); os.chmod(H.parent, 0o755); os.chmod(H, 0o777); PY = os.path.realpath(sys.executable)
-print(sh(f"""U=$(curl -s https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | python3 -c "import json,sys;print([x['url'] for x in json.load(sys.stdin)['channels']['Stable']['downloads']['chrome-headless-shell'] if x['platform']=='mac-x64'][0])"); curl -s $U -o /tmp/h.zip; ditto -xk /tmp/h.zip {H}/z; chmod -R a+rX {H}/z; ls {H}/z/*"""))
-P = next(p for p in H.rglob("chrome-headless-shell") if p.is_file())
-def chrome(name, env="", flags=""):
-    d = H / name.replace(" ", "-"); sh(f"sudo -u {U} mkdir -p {d}")
-    t = time.monotonic(); out = sh(f"cd {d}; sudo -u {U} env HOME={d} TMPDIR={d} {env.replace('DIR', str(d))} {P} --headless --no-sandbox --disable-gpu {flags} --user-data-dir={d}/p --screenshot={d}/x.png 'data:text/html,<h1>Some words</h1>' 2>&1", 30)
-    size = (d / "x.png").stat().st_size if (d / "x.png").exists() else 0
-    print("GOOD" if size else "BAD ", f"{time.monotonic()-t:.1f}s", name, size, "" if size else out[-200:].replace("\n", " | "), flush=True)
-def fire(name, env=""):
-    d = H / name.replace(" ", "-"); sh(f"sudo -u {U} mkdir -p {d}; cp {ROOT}/tests/mac_vm/ff.py /tmp/ff.py; chmod a+r /tmp/ff.py")
-    print(name, "::", sh(f"cd {d}; sudo -u {U} env {env} {PY} -I /tmp/ff.py /Applications/Firefox.app/Contents/MacOS/firefox {d}", 120).replace("\n", " | ")[-900:], flush=True); sh(f"sudo pkill -9 -u {U}")
-chrome("plain"); chrome("fixed home", "CFFIXED_USER_HOME=DIR")
-fire("ff fixed"); fire("ff fixed again")
-home = H / "home"; sh(f"sudo -u {U} mkdir {home}; sudo dscl . -change /Users/{U} NFSHomeDirectory /var/empty {home}; dscacheutil -flushcache; sleep 1")
-print(sh(f"dscl . -read /Users/{U} NFSHomeDirectory; sudo -u {U} {PY} -c 'import os;print(os.path.expanduser(\"~{U}\"))'"))
-chrome("real home"); chrome("real home 2", "", "--in-process-gpu"); fire("ff real home", "NOFIX=1")
-d = H / "l"; sh(f"sudo -u {U} mkdir {d}")
-print(sh(f"""cd {d}; (sleep 25; sudo -u {U} env HOME={d} TMPDIR={d} {P} --headless --no-sandbox --disable-gpu --in-process-gpu --user-data-dir={d}/p --screenshot={d}/x.png about:blank >/dev/null 2>&1) &
-sudo perl -e 'alarm 70; exec @ARGV' lldb -b -o 'process attach --name chrome-headless-shell --waitfor' -o 'process handle SIGILL -s true -p false' -o c -o 'bt 25' -o 'register read rip' -o 'disassemble -s $pc-60 -e $pc+4' -o kill -o quit 2>&1 | tail -60""", 100))
+print(sh(f"cd {ROOT}; {sys.executable} -m macos.ai_browser {H}/browser", 100))
+from harness import sandbox_world as w
+from macos import ai_browser
+life = H / "life"; life.mkdir(mode=0o700)
+box = w.Box(life, life / "sandbox" / "world"); box.open(); first = box.profile
+said_file = life / "sandbox/workspace/home/.browser/said.txt"
+def go(name, more, seconds=60):
+    box.profile = first + more
+    t = time.time(); done = w.SandboxShell(box).run(ai_browser.TRIAL, seconds, login=False)
+    good = done.exit_code == 0 and done.output.strip().endswith("two")
+    print("GOOD" if good else "BAD ", f"{time.time()-t:.1f}s", name, "|", done.output.strip()[-300:].replace("\n", " / "), flush=True)
+    if not good: print("    says:", sh(f"sudo tail -c 700 {said_file}").replace("\n", " / "))
+    w.end_programs()
+    log = sh(f"log show --style compact --last {int(time.time()-t)+2}s --predicate 'eventMessage CONTAINS \"deny(\"'", 90)
+    found = sorted(set(re.findall(r"chrome\S*\(\d+\) deny\(\d\) (.*)", log)))
+    print("    refused:", len(found), " ; ".join(re.sub(r"\d{3,}", "N", one) for one in found)[:3000], flush=True)
+    return good, found
+go("as it is", "")
+RV = r'(allow mach-register mach-lookup (global-name-regex #"^(org\.chromium|com\.google)[A-Za-z.]*\.MachPortRendezvousServer\."))'
+rules = [RV]; ok, found = go("its own name", RV)
+for n in range(8):
+    if ok: break
+    new = []
+    for one in found:
+        kind, _, what = one.partition(" "); what = what.strip()
+        if kind in ("mach-lookup", "mach-register") and re.fullmatch(r"[\w.\-]+", what): rule = f'(allow {kind} (global-name "{what}"))'
+        elif kind.startswith("file-") and what.startswith("/"): rule = f'(allow {kind} (literal "{what}"))'
+        elif kind.startswith(("network", "forbidden")): continue
+        else: rule = f"(allow {kind})"
+        if rule not in rules and rule not in new: new.append(rule)
+    if not new: break
+    rules += new; print("  +", *new, sep="\n    "); ok, found = go(f"round {n}", "\n".join(rules))
+if not ok:
+    go("all but the network", "\n(allow default)(deny network*)(allow network* (local unix-socket))(allow network-outbound (remote unix-socket))(allow network-outbound (remote ip \"localhost:3128\"))")
+    go("all", "\n(allow default)")
+box.close()

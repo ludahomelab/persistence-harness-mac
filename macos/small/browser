@@ -1,0 +1,350 @@
+"""The AI's browser on a Mac: one Chrome without a window, that stays open between two calls.
+
+    browser open <address> | click <x> <y> [left|middle|right] [1|2] | move <x> <y> | scroll <x> <y> <notches>
+    browser type <text> | key <ctrl+a> | picture <file.png> | where | close
+
+macOS gives a screen only to the account that is signed in, so the AI's account has none. Chrome can work
+without one. The first call starts a keeper, which starts Chrome and speaks with it over two pipes, and
+hears the later calls through a socket in the AI's own folder. No port is opened. The harness uses the same
+program for its "desktop" tool, and the AI may use it from its shell. (Put into the run by
+harness/sandbox_world.py, which tells it the address of the web filter as http_proxy.)"""
+
+import base64
+import json
+import os
+import re
+import select
+import signal
+import socket
+import subprocess
+import sys
+import time
+
+PROGRAMS = (
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+    "/tmp/chromium",  # (only for the tests on Linux)
+)
+HOME = os.path.expanduser("~")
+FOLDER = os.path.join(HOME, ".browser")
+PLACE = os.environ.get("TMPDIR", "/tmp")
+DOOR = "browser.sock"  # (from inside PLACE: a whole path would be longer than a socket's name may be)
+WIDE, HIGH = 1280, 800
+LOADS = 12.0
+NOTCH = 100
+SIGNS = {
+    "minus": "-", "equal": "=", "bracket_left": "[", "bracket_right": "]", "semicolon": ";", "apostrophe": "'",
+    "grave_accent": "`", "backslash": "\\", "comma": ",", "dot": ".", "slash": "/",
+}  # fmt: skip
+MODIFIERS = {"alt": 1, "ctrl": 2, "meta_l": 4, "meta": 4, "super": 4, "cmd": 4, "shift": 8}
+# (name, code, number) as a page sees them, and what a Mac's text field does with some of them
+KEYS = {
+    "ret": ("Enter", "Enter", 13), "tab": ("Tab", "Tab", 9), "esc": ("Escape", "Escape", 27),
+    "backspace": ("Backspace", "Backspace", 8), "delete": ("Delete", "Delete", 46), "spc": (" ", "Space", 32),
+    "up": ("ArrowUp", "ArrowUp", 38), "down": ("ArrowDown", "ArrowDown", 40), "left": ("ArrowLeft", "ArrowLeft", 37),
+    "right": ("ArrowRight", "ArrowRight", 39), "home": ("Home", "Home", 36), "end": ("End", "End", 35),
+    "pgup": ("PageUp", "PageUp", 33), "pgdn": ("PageDown", "PageDown", 34), "insert": ("Insert", "Insert", 45),
+}  # fmt: skip
+DOES = {"a": "selectAll", "c": "copy", "x": "cut", "v": "paste", "z": "undo"}
+FOCUS = (
+    "(()=>{let e=document.activeElement;while(e&&e.shadowRoot&&e.shadowRoot.activeElement)e=e.shadowRoot.activeElement;"
+    "return !!e&&(e.isContentEditable||e.tagName==='TEXTAREA'||e.tagName==='IFRAME'||e.tagName==='INPUT')})()"
+)
+
+
+class Trouble(Exception):
+    """The words are for the AI."""
+
+
+class Chrome:
+    """Chrome's own inner walls are off (--no-sandbox): macOS allows no sandbox within a sandbox, and the
+    whole of it already runs within the AI's, as the AI's account."""
+
+    def __init__(self, program):
+        os.makedirs(FOLDER, exist_ok=True)
+        for name in ("SingletonLock", "SingletonCookie", "SingletonSocket"):
+            try:
+                os.unlink(os.path.join(FOLDER, name))
+            except OSError:
+                pass
+        theirs, self.out = os.pipe()
+        self.inn, back = os.pipe()
+        proxy = os.environ.get("http_proxy", "")
+
+        def ready():
+            os.dup2(theirs, 60)
+            os.dup2(back, 61)
+            os.dup2(60, 3)
+            os.dup2(61, 4)
+
+        self.process = subprocess.Popen(
+            [program, "--headless=new", "--remote-debugging-pipe", "--no-first-run", "--no-default-browser-check",
+             "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars", "--mute-audio", "--password-store=basic",
+             "--use-mock-keychain", f"--user-data-dir={FOLDER}", f"--window-size={WIDE},{HIGH}",
+             *([f"--proxy-server={proxy}"] if proxy else []), "about:blank"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            env={**os.environ, "MAC_CHROMIUM_TMPDIR": "."},
+            stderr=open(os.path.join(FOLDER, "said.txt"), "wb"), preexec_fn=ready, close_fds=False,
+        )  # fmt: skip
+        os.close(theirs)
+        os.close(back)
+        self.kept, self.number, self.pages, self.dead = b"", 0, [], []
+        self.loading, self.page = {}, None
+        self.ask("Target.setDiscoverTargets", discover=True)
+        end = time.monotonic() + 30
+        while not self.pages:
+            self.hear(0.2)
+            if time.monotonic() > end:
+                raise Trouble("the browser opened no page")
+        self.look()
+
+    # ---- speaking with it
+
+    def hear(self, seconds):
+        """One message, or None after this time."""
+        end = time.monotonic() + seconds
+        while b"\0" not in self.kept:
+            left = end - time.monotonic()
+            if left < 0 or not select.select([self.inn], [], [], max(left, 0))[0]:
+                return None
+            piece = os.read(self.inn, 1 << 20)
+            if not piece:
+                raise Trouble("the browser has ended")
+            self.kept += piece
+        one, _, self.kept = self.kept.partition(b"\0")
+        said = json.loads(one)
+        self.note(said)
+        return said
+
+    def note(self, said):
+        method, given = said.get("method"), said.get("params", {})
+        if method == "Target.targetCreated" and given["targetInfo"]["type"] == "page":
+            self.pages.append(given["targetInfo"]["targetId"])
+        elif method == "Target.targetDestroyed" and given["targetId"] in self.pages:
+            self.pages.remove(given["targetId"])
+        elif method == "Page.javascriptDialogOpening":
+            self.send("Page.handleJavaScriptDialog", said.get("sessionId"), accept=given.get("type") == "beforeunload")
+        elif method == "Page.frameStartedLoading":
+            self.loading[said.get("sessionId")] = True
+        elif method in ("Page.loadEventFired", "Page.frameStoppedLoading"):
+            self.loading[said.get("sessionId")] = False
+
+    def send(self, method, session=None, **given):
+        self.number += 1
+        words = {"id": self.number, "method": method, "params": given}
+        if session:
+            words["sessionId"] = session
+        data = json.dumps(words).encode() + b"\0"
+        while data:
+            data = data[os.write(self.out, data):]
+        return self.number
+
+    def ask(self, method, session=None, seconds=20.0, **given):
+        number, end = self.send(method, session, **given), time.monotonic() + seconds
+        while time.monotonic() < end:
+            said = self.hear(end - time.monotonic())
+            if said and said.get("id") == number:
+                if "error" in said:
+                    raise Trouble(f"the browser said no: {said['error'].get('message', '')}")
+                return said.get("result", {})
+        raise Trouble("the browser did not answer in time")
+
+    # ---- the page that is shown: the newest one
+
+    def look(self):
+        while self.hear(0):
+            pass
+        if not self.pages:
+            self.ask("Target.createTarget", url="about:blank")
+            self.hear(1)
+        newest = self.pages[-1]
+        if not self.page or self.page[0] != newest:
+            session = self.ask("Target.attachToTarget", targetId=newest, flatten=True)["sessionId"]
+            self.page = newest, session
+            self.ask("Page.enable", session)
+            self.ask("Emulation.setDeviceMetricsOverride", session, width=WIDE, height=HIGH, deviceScaleFactor=1, mobile=False)
+            self.ask("Emulation.setFocusEmulationEnabled", session, enabled=True)
+        return self.page[1]
+
+    def settle(self, seconds):
+        """Until the page has loaded, or for this time: a page that never ends loading is shown as it is."""
+        end = time.monotonic() + seconds
+        self.hear(0.15)
+        while time.monotonic() < end and self.loading.get(self.page[1]):
+            self.hear(0.2)
+
+    def do(self, act, given):
+        page = self.look()
+        if act == "open":
+            self.loading[page] = True
+            said = self.ask("Page.navigate", page, url=given[0], seconds=60)
+            if said.get("errorText") and said["errorText"] != "net::ERR_ABORTED":
+                self.loading[page] = False
+                raise Trouble(f"{given[0]} could not be opened ({said['errorText']})")
+            self.settle(LOADS)
+        elif act in ("move", "click"):
+            x, y = int(given[0]), int(given[1])
+            self.ask("Input.dispatchMouseEvent", page, type="mouseMoved", x=x, y=y)
+            if act == "click":
+                button = given[2] if len(given) > 2 else "left"
+                for count in range(1, int(given[3] if len(given) > 3 else 1) + 1):
+                    for kind in ("mousePressed", "mouseReleased"):
+                        self.ask("Input.dispatchMouseEvent", page, type=kind, x=x, y=y, button=button, clickCount=count)
+                self.look()
+                self.settle(3)
+        elif act == "scroll":
+            x, y, notches = (int(word) for word in given[:3])
+            self.ask("Input.dispatchMouseEvent", page, type="mouseWheel", x=x, y=y, deltaX=0, deltaY=notches * NOTCH)
+            time.sleep(0.15)
+        elif act == "type":
+            text = given[0]
+            focus = self.ask("Runtime.evaluate", page, expression=FOCUS, returnByValue=True)["result"].get("value")
+            if re.fullmatch(r"(https?|file|data|about):\S+\s*", text) and not focus:
+                return self.do("open", [text.strip()])
+            for piece in re.split(r"([\n\t])", text.replace("\r\n", "\n")):
+                if piece in ("\n", "\t"):
+                    self.key(page, ["ret" if piece == "\n" else "tab"])
+                elif piece:
+                    self.ask("Input.insertText", page, text=piece)
+            self.settle(3)
+        elif act == "key":
+            self.key(page, given[0].split(","))
+            self.settle(3)
+        elif act == "picture":
+            self.settle(2)
+            data = self.ask("Page.captureScreenshot", page, format="png", seconds=30)["data"]
+            with open(given[0], "wb") as file:
+                file.write(base64.b64decode(data))
+        elif act == "where":
+            said = self.ask("Runtime.evaluate", page, expression="location.href+'\\n'+document.title", returnByValue=True)
+            return said["result"].get("value", "")
+        else:
+            raise Trouble(f"there is no {act!r}")
+        return ""
+
+    def key(self, page, names):
+        held = sum({MODIFIERS[name] for name in names if name in MODIFIERS})
+        for name in (SIGNS.get(one, one) for one in names if one not in MODIFIERS):
+            text, more = "", {}
+            if name in KEYS:
+                key, code, number = KEYS[name]
+                text = "\r" if name == "ret" else " " if name == "spc" else ""
+            elif len(name) > 1 and not re.fullmatch("f[0-9]{1,2}", name):
+                raise Trouble(f"this browser has no key {name}")
+            elif len(name) > 1:
+                key, code, number = name.upper(), name.upper(), 111 + int(name[1:])
+            else:
+                key = name.upper() if held & 8 and name.isalpha() else name
+                code = f"Key{name.upper()}" if name.isalpha() else f"Digit{name}" if name.isdigit() else ""
+                number, text = ord(name.upper()), key
+            if held & 6:
+                text = ""
+                if name in DOES:  # (ctrl or cmd: what the page's text field does with it)
+                    more["commands"] = ["redo" if name == "z" and held & 8 else DOES[name]]
+                elif name == "r":
+                    self.ask("Page.reload", page)
+                    continue
+            if held & 1 and name in ("left", "right"):  # (back and forward, as in a window)
+                self.ask("Runtime.evaluate", page, expression=f"history.go({-1 if name == 'left' else 1})")
+                self.hear(0.5)
+                continue
+            given = {"key": key, "code": code, "windowsVirtualKeyCode": number, "modifiers": held, **more}
+            self.ask("Input.dispatchKeyEvent", page, type="keyDown" if text else "rawKeyDown", **given, **({"text": text} if text else {}))
+            self.ask("Input.dispatchKeyEvent", page, type="keyUp", **{k: v for k, v in given.items() if k != "commands"})
+
+
+def keep():
+    """The keeper: on its own, until the run ends or it is closed."""
+    program = next((one for one in PROGRAMS if os.path.isfile(one)), None)
+    door = socket.socket(socket.AF_UNIX)
+    door.bind(DOOR)
+    door.listen(8)
+    chrome = problem = None
+    try:
+        if program is None:
+            raise Trouble("no browser is on this machine: the owner has to install Google Chrome")
+        chrome = Chrome(program)
+    except (Trouble, OSError) as error:
+        problem = str(error)
+    while True:
+        line, _ = door.accept()
+        with line:
+            try:
+                line.settimeout(5)
+                given = json.loads(line.makefile("r", encoding="utf-8").readline())
+                line.settimeout(90)
+                if problem:
+                    raise Trouble(problem)
+                if given[0] == "close":
+                    line.sendall(b'{"good": true, "said": ""}\n')
+                    break
+                said = {"good": True, "said": chrome.do(given[0], given[1:]) or ""}
+            except IndexError:
+                said = {"good": False, "said": f"{given[0]} needs more words after it: browser, with nothing after it, says which"}
+            except (Trouble, OSError, ValueError, KeyError) as error:
+                said = {"good": False, "said": str(error) or type(error).__name__}
+            try:
+                line.sendall(json.dumps(said).encode() + b"\n")
+            except OSError:
+                pass
+        if problem or chrome.process.poll() is not None:
+            break
+    if chrome is not None:
+        chrome.process.kill()
+    os.unlink(DOOR)
+
+
+def tell(given, seconds=95):
+    with socket.socket(socket.AF_UNIX) as line:
+        line.settimeout(seconds)
+        line.connect(DOOR)
+        line.sendall(json.dumps(given).encode() + b"\n")
+        return json.loads(line.makefile("r", encoding="utf-8").readline())
+
+
+def main(given):
+    if not given:
+        print(__doc__.split("\n\n")[1], file=sys.stderr)
+        return 2
+    if given[0] == "type64" and len(given) > 1:  # (from the harness: nothing in it is taken for a path of the shell)
+        given = ["type", base64.b64decode(given[1]).decode("utf-8")]
+    if given[0] == "picture" and len(given) > 1:
+        given = ["picture", os.path.abspath(given[1])]
+    os.chdir(PLACE)
+    end = time.monotonic() + 60
+    while True:
+        try:
+            said = tell(given)
+            break
+        except (FileNotFoundError, ConnectionRefusedError):
+            if given[0] == "close":
+                return 0
+            if time.monotonic() > end:
+                print("the browser did not start", file=sys.stderr)
+                return 1
+            if os.path.exists(DOOR):  # (its keeper is gone)
+                os.unlink(DOOR)
+            if os.fork() == 0:
+                os.setsid()
+                signal.signal(signal.SIGHUP, signal.SIG_IGN)
+                nothing = os.open(os.devnull, os.O_RDWR)
+                for one in (0, 1, 2):
+                    os.dup2(nothing, one)
+                try:
+                    keep()
+                finally:
+                    os._exit(0)
+            for _ in range(50):
+                if os.path.exists(DOOR):
+                    break
+                time.sleep(0.02)
+        except (OSError, ValueError) as error:
+            print(f"the browser did not answer ({type(error).__name__})", file=sys.stderr)
+            return 1
+    print(said["said"], file=sys.stdout if said["good"] else sys.stderr, end="\n" if said["said"] else "")
+    return 0 if said["good"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

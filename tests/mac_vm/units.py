@@ -16,6 +16,7 @@ APPLY = (
     "test_mac_app",
     "test_mac_words",
     "test_other_account",
+    "test_mac_browser",
     "test_mac_models",
     "test_mac_cloud",
     "test_from_source_window",

@@ -23,6 +23,8 @@ function setupHelp() {
 
 const APP_WORDS = { keep_awake: ["Keep the PC awake", "While a run works, the PC does not go to sleep. The screen may turn off."],
   start_with_windows: ["Start with Windows", "Opens the program when you sign in. A run is never started by itself."],
+  limit_ai_time: ["Limit the processor time of its programs", "Ends any single program that its AI starts after 5 minutes of processor time. Waiting does not count. It stops one that hangs, and also a long calculation or a big installation."],
+  limit_ai_files: ["Limit the size of its files", "No single file that its AI writes can be larger than 1 GB. Without this it can fill the disk, and the harness then stops too."],
   look_for_updates: ["Look for new versions", "When you open the window, and once a day while the program is open, it asks the project's page at GitHub which version is the newest. It sends nothing about you, your PC or your runs. GitHub sees your internet address, as every website does. Nothing is installed without your yes."] };
 const APP_QUIT_MS = 310_000;                                      // (a stop with the machine takes minutes)
 
@@ -71,7 +73,7 @@ function appNodes() {
     } });
     const looks = "look_for_updates" in now;                             // (a version without an address to look at does not say it)
     box.replaceChildren(...[factsTable([["Version", now.version], ...(now.places || []).map(({ name, path }) => [name, path])]),
-      toggle("keep_awake"), toggle("start_with_windows"), looks && toggle("look_for_updates"), ...(now.notes || []).map((text) => el("p", { class: "small muted", text })),
+      toggle("keep_awake"), toggle("start_with_windows"), looks && toggle("look_for_updates"), ...["limit_ai_time", "limit_ai_files"].filter((key) => key in now).map(toggle), ...(now.notes || []).map((text) => el("p", { class: "small muted", text })),
       setting(el("span", { class: "with-info" }, el("span", { text: "Repair" }), infoButton("repairing", "Puts back a part that is missing, tests an engine of your own again after it was updated, or adds its own computer. Your runs stay as they are.")),
         el("button", { id: "app-add", type: "button", class: now.repair?.length ? "primary" : "", text: "Open…", "aria-label": "Open Repair", onclick: () => addOrRepair((words, problem) => say(words, problem)) }), now.repair?.length > 0 && el("div", { class: "notice", text: `Missing: ${now.repair.join(", ")}` })),
       setting(el("span", { class: "with-info" }, el("span", { text: "New versions" }), infoButton("new versions", looks ? "A new version is downloaded and installed when you press Update now. A run that works is stopped and saved first. The program closes for a moment and opens again. Your runs, models and settings stay. If it fails, the version you have goes on." : "This version does not look for new ones by itself. They are on the page of the project.")),

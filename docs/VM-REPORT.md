@@ -15,11 +15,10 @@ The repository is public: no names, addresses, keys or passwords here.
    opened. It is tried again.", for ever. `logs/host-start.log`: `SelectionConflict: The registered storage roots have changed.` Nothing had changed.
    The list of runs remembers its folders by `st_dev` and `st_ino`, and macOS gives its volumes new numbers at each start: 16777223 before, 16777224 after.
    Proven: with the old number put in, all three test folders give exactly the remembered value. The archive was whole (`integrity_check`: ok).
-   Repaired: `harness/volume.py` takes the volume's UUID on a Mac. Used in `_identity()` of `harness/run_library.py` (list of runs, signatures) and
-   of `harness/world/runs.py` (programs that a stop cut off). A volume without a UUID keeps its number as before, so on such a one (some USB sticks) the
-   fault can still come. Test: `AfterARestart` in `tests/test_mac_parts.py`, seen to fail without the repair. No restart had been tested before this one.
-   **Please look at two things:** a data folder made BEFORE this repair is refused after it, as its remembered value has the old form. I made no way over, as
-   I know of no real run on a Mac yet. And Linux may have the same fault where disks change their order; that was not looked at.
+   **Repaired in `main` in Duet's form (pull request 11), which this branch now has.** Mine (the disk's UUID) is taken out again. Checked here with `main`'s form:
+   - A folder made BEFORE the repair, when the disk was 16777223: opened with the disk at 16777222, Start went on, and the AI read its note from before.
+   - `tests/mac_vm/restart.py`: `0 failed`. All unit tests: 312, `OK`, 2 skipped.
+   - A real restart with a folder installed fresh: see step 10.
 
 1. **No checkpoint could be made on a Mac, and no used run could be left for another one.** `_scratch()` in `scripts/checkpoint.py` takes the
    system's temporary folder. macOS names it `/var/folders/...`, and `/var` is a link to `/private/var`. `_ordinary()` refuses links, so
@@ -49,7 +48,8 @@ The repository is public: no names, addresses, keys or passwords here.
    "It needs no yes for this app alone", are not right on macOS 15.8.5. **With Duet's `macos/notice.py` macOS now asks:** "Persistence Harness"
    Notifications, with the app's picture. The question was not answered before the
    VM was restarted. **After that macOS does not ask again**, and a notice sent by hand was not shown. Then only "System Settings", "Notifications" helps, as HOW-TO-MAC says.
-   A notice after a yes, and a click on one, are still to be tested. For Duet: the page could say so when notices are not allowed.
+   **With the switch on (the owner, about 08:01) a test notice was seen on the screen:** the app's name, its picture, and `é @ / |` whole.
+   A click on one is still to be tested. For Duet: the page could say so when notices are not allowed.
 6. **The Terminal window never closed by itself** after Install and Emergency stop: the same word in `macos/terminal.sh`. Repaired in the same way.
    Checked by the list of windows: with the old text the window stays, with the new one it closes after about 2 seconds, also with
    the real "Emergency stop". After a fault it stays, as it should. "Install" itself was not double-clicked again.
@@ -203,6 +203,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
       `shutdown -r` at 06:52, then a clean restart at 07:09 that was not mine. The volume's number was another one again (16777224, then 16777222). The app came
       by itself, 17 seconds after the VM's start, hidden, and no run started by itself. The archive was whole. Start went on, and the AI
       read its note and its file from before. So "Open at login" is tested with a real sign-in too (an automatic one).
+    - **My own mistake, for the record:** I quit the app while the source still held the marks of an open merge. The programs that Stop starts could not be read
+      (`SyntaxError`), and Quit waited for more than two minutes without a word. After the merge was settled, and `macos/stop.sh` was run ("It is not known whether
+      the run has stopped"), all was closed and the archive whole. For Duet: when the program that stops a run cannot start, Quit could say so.
 11. Resource use, measured once with a made-up run at work: the harness's Python and the made-up model server together 1.7 GB, the AI's browser 0.2 GB,
     Safari 1.2 GB, Claude 1.2 GB. On disk: `.venv` 0.3 GB, the search model 1.2 GB, the AI's browser 0.2 GB. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
     browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.

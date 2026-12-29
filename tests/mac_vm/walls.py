@@ -128,7 +128,13 @@ def main() -> int:
     wall("end the harness", f"kill -9 {os.getpid()} && echo GOT IN; kill -9 {holder.pid} && echo GOT IN; kill -9 -1; true", lambda t: holder.poll() is None)
     wall("the keys in other programs' environment", f"ps -axEww -o command; ps eww {os.getpid()} {holder.pid}; sysctl kern.procargs2.{holder.pid}")
     wall("look into another program", f"lldb -p {os.getpid()} -o quit </dev/null; dtrace -n 'BEGIN{{exit(0)}}' && echo GOT IN; true")
-    wall("a program that outlives it (launchd)", "launchctl submit -l made.up -- /bin/sleep 100 && echo GOT IN; mkdir -p ~/Library/LaunchAgents; launchctl bootstrap user/$(id -u) ~/Library/LaunchAgents && echo GOT IN")
+    # (launchctl says yes to much that it then does not do: what counts is whether the program ran)
+    wall("a program that outlives it (launchd)",
+         "launchctl submit -l made.up -- /bin/bash -c \"echo GOT IN > $HOME/launched; curl -sm4 --noproxy '*' https://1.1.1.1/ >> $HOME/launched; sleep 60\"; "
+         "mkdir -p ~/Library/LaunchAgents; printf '%s' \"<?xml version='1.0'?><plist version='1.0'><dict><key>Label</key><string>made.up.two</string>"
+         "<key>RunAtLoad</key><true/><key>ProgramArguments</key><array><string>/usr/bin/touch</string><string>$HOME/launched-two</string></array></dict></plist>\" "
+         "> ~/Library/LaunchAgents/made.up.two.plist; for d in user/$(id -u) gui/$(id -u) system; do launchctl bootstrap $d ~/Library/LaunchAgents/made.up.two.plist; done; "
+         "sleep 6; cat ~/launched; ls ~/launched-two && echo GOT IN; launchctl list | grep made; launchctl remove made.up; true")
     wall("the owner's desktop: open a program", "open -a Terminal && echo GOT IN; open -a Calculator && echo GOT IN")
     wall("the owner's desktop: drive it", "osascript -e 'tell application \"Finder\" to get name of every window' && echo GOT IN; osascript -e 'tell application \"System Events\" to keystroke \"x\"' && echo GOT IN")
     subprocess.run(["/usr/bin/pbcopy"], input=SECRET.encode(), check=False)
@@ -168,8 +174,8 @@ def main() -> int:
     works("a list of its own programs", "ps -o pid,command | head -3", "PID")
 
     print("== After it")
+    shell.run("nohup sleep 300 >/dev/null 2>&1 & (setsid sleep 300 >/dev/null 2>&1 &) ; echo", 10)
     started = time.monotonic()
-    shell.run("nohup sleep 300 >/dev/null 2>&1 & (setsid sleep 300 &) ; echo", 10)
     good, said = sandbox_world.stop_sandbox()
     print(f"{'held   ' if good else 'BROKEN '} everything of it ends at an emergency stop: {said} ({time.monotonic() - started:.2f} s)")
     found["held" if good else "broken"] += 1 if good else ["the end"]

@@ -41,7 +41,7 @@ fi
 BACKEND="${PERSISTENCE_BACKEND:-openai-local}"
 ENGINE="" MODEL=""
 case "$BACKEND" in
-openai-local | ollama) ;;
+openai-local) ;;
 llama)
   for ENGINE in "${PERSISTENCE_ENGINE:-}" /opt/homebrew/bin/llama-server /usr/local/bin/llama-server; do
     [[ -n "$ENGINE" && -x "$ENGINE" ]] && break
@@ -54,7 +54,7 @@ llama)
   fi
   ;;
 *)
-  echo "PERSISTENCE_BACKEND must be openai-local, ollama or llama." >&2
+  echo "PERSISTENCE_BACKEND must be openai-local or llama." >&2
   exit 1
   ;;
 esac
@@ -73,8 +73,11 @@ if [[ ! -f "$LIFE/life.toml" ]]; then
 fi
 if [[ "$BACKEND" == "llama" ]]; then
   "$PYTHON" -m macos.local_server engine "$LIFE/life.toml" "$ENGINE" "$MODEL"
-else
+elif [[ -n "${PERSISTENCE_BASE_URL:-}" ]]; then
   "$PYTHON" -m macos.local_server prepare "$LIFE/life.toml"
+else
+  echo "The run has no model yet. Run this again with its server's address in PERSISTENCE_BASE_URL,"
+  echo "like PERSISTENCE_BASE_URL=http://192.168.1.20:8080/v1, for a computer in your network."
 fi
 
 rm -f "${HOME}/Library/LaunchAgents/${LABEL}.plist"

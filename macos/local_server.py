@@ -1,6 +1,8 @@
-"""An OpenAI-compatible server for the macOS life, such as oMLX.
+"""Gives a single run its model server from the command line: one on this Mac, on another computer in
+the owner's network by its number, or anywhere over https. The page does the same with a test
+(app/servers.py); this is for the checks and for a run without the page.
 
-The harness talks to the server itself. The sandbox does not.
+The harness talks to the server itself. The AI's commands cannot.
 The key, when the server wants one, is kept sealed for this account and is never
 written in plain text.
 """
@@ -10,21 +12,20 @@ from __future__ import annotations
 import json
 import os
 import sys
-import urllib.error
-import urllib.request
 from pathlib import Path
+
+import httpx
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.servers import MOST_CONTEXT, SIZES  # noqa: E402
 from harness import context_limits  # noqa: E402
 from harness.endpoint import origin, profile  # noqa: E402
 from harness.sandbox_paths import owners  # noqa: E402
 from harness.windows_secret import protect, unprotect  # noqa: E402
 
 KEY_FILE = "model.key"
-DEFAULT_URL = "http://127.0.0.1:8000/v1"
-OLLAMA_URL = "http://127.0.0.1:11434/v1"
 
 
 def key_path() -> Path:
@@ -62,20 +63,18 @@ def models(url: str, key: str) -> list[dict]:
         base = origin(url)
     except ValueError as error:
         raise SystemExit(str(error)) from None
-    request = urllib.request.Request(base + "/v1/models")
-    if key:
-        request.add_header("Authorization", "Bearer " + key)
+    heads = {"Authorization": f"Bearer {key}"} if key else {}
     try:
-        with urllib.request.urlopen(request, timeout=10) as answer:
-            body = json.loads(answer.read().decode("utf-8"))
-    except urllib.error.HTTPError as error:
-        if error.code in (401, 403):
-            raise SystemExit(
-                "The model server refused the key. Set HARNESS_MODEL_API_KEY and run install again."
-            ) from None
-        raise SystemExit(f"The model server answered {error.code} for /v1/models.") from None
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as error:
-        raise SystemExit(f"The model server at {base}/v1 did not answer ({error}).") from None
+        # (no proxy of the environment, and no way to another server: the key is for this one alone)
+        with httpx.Client(trust_env=False, headers=heads, timeout=20) as client:
+            answer = client.get(base + "/v1/models")
+        if answer.status_code in (401, 403):
+            raise SystemExit("The model server refused the key. Give the right one in HARNESS_MODEL_API_KEY.")
+        if answer.status_code != 200:
+            raise SystemExit(f"The model server answered {answer.status_code} for /v1/models.")
+        body = answer.json()
+    except (httpx.HTTPError, ValueError) as error:
+        raise SystemExit(f"The model server at {base}/v1 did not answer ({type(error).__name__}).") from None
     rows = body.get("data") if isinstance(body, dict) else None
     if not isinstance(rows, list):
         raise SystemExit("The model server did not return a list of models.")
@@ -102,19 +101,19 @@ def choose(rows: list[dict], wanted: str) -> dict:
 
 
 def context_of(row: dict, asked: str) -> int:
-    """The loaded window when the server reports it. A training maximum is not used."""
+    """The size the owner asks for, or the one the server names (as app/servers.py reads it)."""
     if asked:
         try:
             context = int(asked)
         except ValueError:
             raise SystemExit("PERSISTENCE_CONTEXT must be a whole number.") from None
     else:
-        loaded = row.get("loaded_context_length")
-        context = loaded if type(loaded) is int else context_limits.MIN_WINDOW
+        named = [row[name] for name in SIZES if type(row.get(name)) is int and row[name] > 0]
+        if not named:
+            raise SystemExit("The server does not say how much text the model holds. Give that size in PERSISTENCE_CONTEXT.")
+        context = min(named[0], MOST_CONTEXT)
     if context < context_limits.MIN_WINDOW:
-        raise SystemExit(
-            f"The context must be at least {context_limits.MIN_WINDOW} tokens."
-        )
+        raise SystemExit(f"The context must be at least {context_limits.MIN_WINDOW} tokens.")
     return context
 
 
@@ -171,9 +170,8 @@ def main(argv: list[str]) -> int:
             "python -m macos.local_server prepare <life.toml> | engine <life.toml> <program> <model> | key"
         )
     life = Path(argv[2])
-    url = os.environ.get("PERSISTENCE_BASE_URL") or DEFAULT_URL
-    if os.environ.get("PERSISTENCE_BACKEND") == "ollama" and not os.environ.get("PERSISTENCE_BASE_URL"):
-        url = OLLAMA_URL
+    if not (url := os.environ.get("PERSISTENCE_BASE_URL", "")):
+        raise SystemExit("Give the address of the model server in PERSISTENCE_BASE_URL, like http://192.168.1.20:8080/v1.")
     key = read_key()
     rows = models(url, key)
     chosen = choose(rows, os.environ.get("PERSISTENCE_MODEL", ""))

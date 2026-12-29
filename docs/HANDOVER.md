@@ -93,7 +93,8 @@ test where one is possible, and go on.
    the folder window, "Open at login" with a real sign-out and sign-in.
    *Look for:* every window in which macOS asks for a permission. There should be none. Write down each one: what it
    says, when it comes, and whether the program works when it is refused. Is the icon in the menu bar visible in light and
-   dark? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
+   dark? Does a notice of macOS appear when something needs the owner (it goes through `osascript`, and the page shows it
+   too)? Does Terminal close itself after "Install Persistence Harness" and "Emergency stop", and stay open after a fault?
 6. **The screen of Proxmox.** Is the page smooth enough to use in Proxmox's Console without graphics acceleration? Do the pointer,
    the scroll wheel and the keyboard work, with `Command` and the signs `@ / \ |`? Which display size fits best?
 7. **The AI's browser** (`macos/ai_browser.py` loads it, `macos/small/browser` works it): `.venv/bin/python tests/mac_vm/units.py test_mac_browser`, and through a

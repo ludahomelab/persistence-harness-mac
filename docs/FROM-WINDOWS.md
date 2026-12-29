@@ -4,8 +4,6 @@ What becomes of every change that the Windows version got since bricehoehn's `4d
 code. Written by Claude. The Windows version stands at `8384ff3`. The Mac port of techy702 (`f58552c`) was
 merged with its author kept.
 
-Some of the Mac versions named here come with later pull requests (jobs 3 and 4).
-
 Three words: **as is** (the same file does it here), **Mac version** (something of the Mac's own does it),
 **not needed**.
 
@@ -50,3 +48,9 @@ The app layer (`app/`, `ui/`) follows the places where the Linux version asks wh
 |---|---|---|
 | A connection that has to be cut hard was closed softly instead, because its two numbers were given in Windows' form. | Linux | `cut_off()` in `vm/egress_proxy.py` |
 | The AI's commands could open its own model's server when that stands on the internet. Without the key nothing can be done there, but only the harness is meant to reach it. | Windows, Linux | `--model-host` in `vm/egress_proxy.py`, `also` in `vm/relay_wall.py`; each version still has to pass the address |
+| A folder for backups could never be chosen, and the backups of a lost run were never found, because both looks asked for a path with a drive letter. | Linux | `harness/backup_places.py`, `harness/backup_return.py`, with `_full_path()` in `harness/place.py` |
+| Deleting a run gave a file write permission where that failed. Off Windows this follows a link, and could change a file outside the run. | Linux | `_delete()` in `harness/run_removal.py` |
+| The page's server asked for the computer's own name before it answered. Where nobody answers that, the start waits for many seconds. | Windows, Linux (rarely) | `server_bind()` in `app/front.py`, `ui/server.py` |
+
+The other way round: a read that waits for the model is now only shut and not closed when it is cut
+(`harness/cut.py`). Only macOS needs that.

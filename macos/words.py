@@ -67,6 +67,7 @@ SENTENCES = (
     # its computer: an account of its own on this Mac, not a machine with a size
     ("A computer inside this PC, sealed off, with a shell, a desktop and the web.",
      "An account of its own on this Mac, closed in, with a shell, a browser and the web."),
+    ('", with its computer" : ""}. Loading one', '", with its notes and messages, but without the files in its home folder" : ""}. Loading one'),
     # numbers of a run's own computer
     ("Windows and your other programs share them", "macOS and your other programs share them"),
     ("for Windows, your other programs and the model.", "for macOS, your other programs and the model."),

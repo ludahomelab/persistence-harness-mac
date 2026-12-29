@@ -5,7 +5,7 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1-3 and 5 pass on macOS 15.8.5. Step 4: the original file passes, my extra tries are paused. Now: a second install, then the automatic parts of steps 6, 8 and 9.
+- **Current step:** Steps 1, 2 (but for the Live view), 3, 5, 8 and 9 pass. Step 4: the file passes, my extra tries are paused. Step 6 runs a second time. Pull request 7 is merged into this branch; its two new walls did not run here yet.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
 
@@ -47,6 +47,8 @@ No attempt was or will be made to change the macOS version (handover: "Do not go
 | 8 | GitHub `gh` + sign-in + clone/branch/push | works | **not yet** — installing `gh`, then `gh auth login --web` | PENDING |
 | 9 | Nothing shared | no share/clipboard/Apple ID | no shared FS; no VM guest clipboard agent; no Apple ID; `/Volumes` holds only mounted app-installer DMGs | PASS |
 
+Boot arguments (`nvram boot-args`): `keepsyms=1 debug=0x100 revblock=pci`. No word with `amfi`.
+
 ### Setup notes (what I ran, what came out)
 
 - `git` triggered the macOS Command Line Tools install. Installed headlessly:
@@ -73,6 +75,8 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - Finding: the AI account is auto-placed by macOS in `localaccounts`, `_lpoperator`,
      `com.apple.sharepoint.group.1` (plus `everyone`). It is NOT in admin/staff/wheel (setup-sandbox.sh
      enforces that). Whether the extra groups grant anything is probed in Step 4.
+   - **Second install: exit 0, no question asked.** "The place for the runs is there already." The 1.3 GB model shows its percentages again,
+     but is only checked, not loaded again (its file kept the time of the first install). That could be said more clearly.
 2. **The AI's browser — PASS.** `browser/works` marker present = `159.0.8154.112` (chrome-headless-shell
    ran as the AI's account in the sandbox). `units.py test_mac_browser` → **OK** (4 tests). Click +
    picture on a real site (example.com) is validated in Step 4's `works` section and the page Live view
@@ -100,10 +104,18 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
 5. **Whole run (`tests/mac_vm/made_up_life.py`) - PASS.** `0 failed`, 26 checks, exit 0, with the made-up model. Start, work, gentle
    stop, start again, emergency stop ("within ten seconds"), the model's server gone and back, an end by force, and no key in any log.
    - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
-6. The app (`tests/mac_vm/app.py`) + hands-on — not started
+6. **The app (`tests/mac_vm/app.py`) - first run: `1 failed`, running again. By hand: not done yet.**
+   - The one failure: "the window to choose a folder is open", seen `[(200, {'folder': None})]`. The owner was typing in the VM at that
+     time and closed a window with Enter by mistake. Probably this one, not proven. The second run will show it. All other checks: `ok`.
+   - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
+     lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
+     Pictures 1 and 2 were taken before that and show only the empty background.
+   - The icon in the menu bar is visible in dark mode, at work and as a warning sign after a stop. Light mode: not looked at. The
+     pictures are not in the repository, as they show the owner's screen.
 7. Proxmox console screen/input — not started
-8. Models page + other-AI page (`tests/mac_vm/models_page.py`) — not started
-9. All other tests (`tests/mac_vm/units.py`) — not started
+8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.
+9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`.
+   Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
 10. VM-specific: restart, snapshot/rollback, network loss, long run — not started
 11. Resource use — not started
 12. Remote access (Tailscale), only if owner wants it — not started

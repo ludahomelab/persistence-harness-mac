@@ -46,7 +46,7 @@ class Mind:
         if body:
             last = text_of(body["messages"][-1])[-4000:] if body.get("messages") else ""
             row = {"at": time.time(), "step": self.at, "tools": [t["function"]["name"] for t in body.get("tools", [])],
-                   "tokens": count(body), "last": last, "picture": any(map(has_picture, body.get("messages", [])[-2:])),
+                   "model": body.get("model"), "tokens": count(body), "last": last, "picture": any(map(has_picture, body.get("messages", [])[-2:])),
                    "answer": answer}  # fmt: skip
             with self.lock:
                 self.log.append(row)
@@ -113,7 +113,8 @@ class Handler(BaseHTTPRequestHandler):
         if self._gone() or not self._allowed():
             return
         if self.path.rstrip("/") == "/v1/models":
-            return self._json({"object": "list", "data": [{"id": MODEL, "object": "model", "context_length": self.server.context}]})
+            return self._json({"object": "list", "data": [
+                {"id": name, "object": "model", "context_length": self.server.context} for name in self.server.models]})
         self._json({"error": {"message": "not here"}}, 404)
 
     def do_POST(self) -> None:
@@ -145,7 +146,7 @@ class Handler(BaseHTTPRequestHandler):
         reason = "tool_calls" if "tool" in step else "stop"
         written = sum(len(json.dumps(piece)) for piece in pieces) // 4 + 1
         usage = {"prompt_tokens": size, "completion_tokens": written, "total_tokens": size + written}
-        whole = {"id": f"made-up-{time.time_ns():x}", "model": MODEL, "created": int(time.time())}
+        whole = {"id": f"made-up-{time.time_ns():x}", "model": body.get("model", MODEL), "created": int(time.time())}
         if not body.get("stream"):
             message = {"role": "assistant", "content": step.get("say", "")}
             message |= {"tool_calls": pieces[-1]["tool_calls"]} if "tool" in step else {}
@@ -173,10 +174,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
 
-def serve(port: int, host: str = "127.0.0.1", context: int = 65536, key: str = "") -> ThreadingHTTPServer:
+def serve(port: int, host: str = "127.0.0.1", context: int = 65536, key: str = "", models=(MODEL,)) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer((host, port), Handler)
     server.daemon_threads = True
-    server.mind, server.context, server.key = Mind(), context, key
+    server.mind, server.context, server.key, server.models = Mind(), context, key, models
     return server
 
 

@@ -210,7 +210,7 @@ def main() -> int:
     check("Quit stops the run and closes everything", done.returncode == 0 and "closed" in done.stdout and quiet(), done.stdout)
     check("nothing of it is left", until(lambda: not icons() and not tell("/usr/bin/pgrep", "-f", "app[.]host").stdout, 20), icons())
     tell("/usr/bin/open", app, "--args", "--hidden")
-    check("hidden, as at login, it opens without a run", until(lambda: "ot running" in tell(*menu, "--state").stdout, 60), tell(*menu, "--state").stdout)
+    check("hidden, as at login, it opens without a run", until(lambda: "Made-up run: " in tell(*menu, "--state").stdout, 60) and quiet(), tell(*menu, "--state").stdout)
     check("uninstalling takes the app away and leaves the runs",
           tell(ROOT / "macos" / "uninstall.sh").returncode == 0 and not app.exists() and any((data / "storage" / "prepared").iterdir()))  # fmt: skip
     server.shutdown()

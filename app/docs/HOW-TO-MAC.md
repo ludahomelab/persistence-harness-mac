@@ -463,6 +463,19 @@ the model, also what you write to it. The runs themselves are still kept on your
 If you use an engine or a server of your own, that one receives all that the AI reads
 and writes.
 
+## What can it install, and can I limit it?
+
+It installs programs for itself in its own home folder, without administrator rights: Python packages
+with `pip`, and others with `micromamba`. Its browser is Google Chrome without a window, from your
+Applications. You see what it sees in "Live view", "Screen".
+
+There are two limits in "Settings", "Application". Both are off at first.
+
+- **Limit the processor time of its programs** ends any program after 5 minutes of processor time.
+- **Limit the size of its files** lets no single file grow over 1 GB. Without it the AI can fill the disk.
+
+What it made stays until you delete the run.
+
 ## It does not start, or setup stopped
 
 The page says what is wrong and has a button for it. What helps most often:

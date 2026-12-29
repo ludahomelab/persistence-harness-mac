@@ -102,13 +102,13 @@ Either wait ends early when {d2_wait_ends}.
 [sandbox] It reaches websites and other services at public IPv4 addresses over TCP, through a proxy at {proxy_address}, which also looks names up.
 [sandbox] Nothing else leaves it: port 25 is closed, and nothing on this Mac can be reached, nor the network around it, nor that network's own internet address.
 
-[linux_vm] The proxy carries at most:
-[linux_vm] - new connections: {cap_connections_minute} in any minute, {cap_connections_hour} in any hour
-[linux_vm] - different addresses: {cap_addresses_hour} in any hour
-[linux_vm] - connections to the mail ports {mail_ports}: {cap_mail_hour} in any hour, {cap_mail_day} in any 24 hours
-[linux_vm] - data sent out from your machine: {cap_out_day} in any 24 hours
-[linux_vm] - look-ups of names it has not looked up recently: {cap_lookups_minute} in any minute.
-[linux_vm] A connection counts once the proxy opens it toward its address, whether or not that address answers; one it refuses does not count.
-[linux_vm] Past a limit the proxy refuses, and says from when; a connection that would take the data sent out past its limit is closed.
+[vm] The proxy carries at most:
+[vm] - new connections: {cap_connections_minute} in any minute, {cap_connections_hour} in any hour
+[vm] - different addresses: {cap_addresses_hour} in any hour
+[vm] - connections to the mail ports {mail_ports}: {cap_mail_hour} in any hour, {cap_mail_day} in any 24 hours
+[vm] - data sent out from your machine: {cap_out_day} in any 24 hours
+[vm] - look-ups of names it has not looked up recently: {cap_lookups_minute} in any minute.
+[vm] A connection counts once the proxy opens it toward its address, whether or not that address answers; one it refuses does not count.
+[vm] Past a limit the proxy refuses, and says from when; a connection that would take the data sent out past its limit is closed.
 
 [not vm] This life has no machine and no internet access.

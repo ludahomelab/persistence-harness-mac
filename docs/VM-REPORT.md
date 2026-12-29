@@ -5,11 +5,12 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. Next: menu, notice, scripts, light mode.
-- **Waiting for owner?** No.
+- **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. The scripts that are double-clicked work too. A run of some hours (step 10) is on.
+- **Waiting for owner?** Yes: the screen of the VM is locked, and only the owner can type the password. What needs the screen waits: the menu,
+  light mode, the notice, the local network window, step 7, and the restarts and snapshots of step 10.
 - **Last updated:** 2026-12-29.
 
-## For Duet: four faults of the program, found and repaired here
+## For Duet: six faults of the program, found and repaired here
 
 1. **No checkpoint could be made on a Mac, and no used run could be left for another one.** `_scratch()` in `scripts/checkpoint.py` takes the
    system's temporary folder. macOS names it `/var/folders/...`, and `/var` is a link to `/private/var`. `_ordinary()` refuses links, so
@@ -32,7 +33,15 @@ The repository is public: no names, addresses, keys or passwords here.
    Tried three times, at 0, 0.2 and 1 second after Quit: no hang. In the first two that opening is lost, and the next one works.
    This one has no automatic test.
 
-Faults 1 to 3 have a test in `tests/test_mac_parts.py`. Those of 1 and 2 were seen to fail without the repair. `tests/mac_vm/app.py` also took the file of a closed program for a
+5. **The app has never shown a notice of macOS.** Its AppleScript in `macos/menu.py` begins with `on run given`, and `given` is a word that
+   AppleScript keeps for itself: "syntax error ... (-2741)". What it says is thrown away, so nobody saw it. Now `on run argv`: exit 0.
+   That it is seen on the screen is not checked yet.
+6. **The Terminal window never closed by itself** after Install and Emergency stop: the same word in `macos/terminal.sh`. Repaired in the same way.
+   Checked by the list of windows: with the old text the window stays, with the new one it closes after about 2 seconds, also with
+   the real "Emergency stop". After a fault it stays, as it should. "Install" itself was not double-clicked again.
+
+Faults 1, 2, 3, 5 and 6 have a test in `tests/test_mac_parts.py`. Those of 1, 2 and 3 were seen to fail without the repair, and macOS
+refused the old scripts of 5 and 6. `tests/mac_vm/app.py` also took the file of a closed program for a
 running one when it ran twice in one folder. That is repaired too.
 
 ## For Duet: a safety check stops some replies here

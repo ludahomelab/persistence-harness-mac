@@ -222,5 +222,38 @@ class PathsOfTheModel(unittest.TestCase):
             self.assertEqual(shell.guest_paths(given), meant)
 
 
+@unittest.skipUnless(MAC, "macOS's own temporary folder")
+class CheckpointOnAMac(unittest.TestCase):
+    """macOS names its temporary folder through /var, a link. A checkpoint refuses links, and so refused every run."""
+
+    def test_the_temporary_folder_of_macos_is_taken(self):
+        from scripts import checkpoint
+
+        with tempfile.TemporaryDirectory(dir="/var/tmp") as folder, mock.patch.object(tempfile, "tempdir", folder):
+            self.assertEqual(checkpoint._scratch("/Users/Shared/made-up/life", None), Path(folder).resolve())
+
+    def test_a_link_that_is_asked_for_is_refused_as_before(self):
+        from scripts import checkpoint
+
+        with self.assertRaises(checkpoint.CheckpointError):
+            checkpoint._scratch("/Users/Shared/made-up/life", Path("/tmp"))
+
+
+@unittest.skipUnless(MAC, "macOS's own window")
+class FolderWindow(unittest.TestCase):
+    def test_its_timer_gives_macos_no_answer(self):
+        """With one, AppKit shows "The open file operation failed" after a second."""
+        import AppKit
+
+        from macos import choose_folder
+
+        given = []
+        timer = mock.Mock()
+        timer.timerWithTimeInterval_repeats_block_ = lambda _seconds, _again, block: given.append(block)
+        with mock.patch.multiple(AppKit, NSApplication=mock.Mock(), NSOpenPanel=mock.Mock(), NSRunLoop=mock.Mock(), NSTimer=timer):
+            choose_folder.show("made up")
+        self.assertIsNone(given[0](None))
+
+
 if __name__ == "__main__":
     unittest.main()

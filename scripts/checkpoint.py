@@ -977,6 +977,9 @@ def _scratch(original: str, requested: Path | None) -> Path:
         if not default and os.name == "nt":
             raise CheckpointError("No temporary folder configured for verification")
         requested = Path(default or "/tmp")
+        if sys.platform == "darwin":
+            # (macOS's own temporary folder is named through /var, which is a link of the system's to /private/var)
+            requested = requested.resolve()
     if Path(requested).absolute().is_relative_to(life):
         raise CheckpointError("The scratch folder is inside the original life")
     scratch = _local(requested)

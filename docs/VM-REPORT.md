@@ -5,9 +5,23 @@ The repository is public: no names, addresses, keys or passwords here.
 
 ## Where I am
 
-- **Current step:** Steps 1, 2 (but for the Live view), 3, 5, 8 and 9 pass. Step 4: the file passes, my extra tries are paused. Step 6 runs a second time. Pull request 7 is merged into this branch; its two new walls did not run here yet.
+- **Current step:** Step 6 found two faults of the program, both repaired here. All of it runs again now. Then the new `walls.py` of pull request 7.
 - **Waiting for owner?** No.
 - **Last updated:** 2026-12-29.
+
+## For Duet: two faults of the program, found and repaired here
+
+1. **No checkpoint could be made on a Mac, and no used run could be left for another one.** `_scratch()` in `scripts/checkpoint.py` takes the
+   system's temporary folder. macOS names it `/var/folders/...`, and `/var` is a link to `/private/var`. `_ordinary()` refuses links, so
+   every run was refused: "The run that is shown could not be saved first." Repaired: on a Mac the folder that the system names
+   is resolved first. A link that is asked for is still refused. Checked: real checkpoints of three used runs, with
+   and without an account of their own, and the switch that had failed. No test of `tests/mac_vm/` made a checkpoint.
+2. **The window to choose a folder broke after a second**: "The open file operation failed to connect to the open and save panel
+   service." Its timer gave macOS an answer where none is wanted (`did not return None, expecting void return value`).
+   Repaired in `macos/choose_folder.py`. The test had said `ok`, as it only looks whether the window is open. A picture showed it.
+
+Both have a test in `tests/test_mac_parts.py` that fails without the repair. `tests/mac_vm/app.py` also took the file of a closed program for a
+running one when it ran twice in one folder. That is repaired too.
 
 ## For Duet: a safety check stops some replies here
 
@@ -105,8 +119,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    stop, start again, emergency stop ("within ten seconds"), the model's server gone and back, an end by force, and no key in any log.
    - Afterwards one program still ran as the AI's account: `distnoted`, which is macOS's own. Nothing of the harness was left.
 6. **The app (`tests/mac_vm/app.py`) - first run: `1 failed`, running again. By hand: not done yet.**
-   - The one failure: "the window to choose a folder is open", seen `[(200, {'folder': None})]`. The owner was typing in the VM at that
-     time and closed a window with Enter by mistake. Probably this one, not proven. The second run will show it. All other checks: `ok`.
+   - The one failure of the first run was the folder window (fault 2 above). The owner's Enter most likely only closed its error message.
+   - Second run: ended early by the fault in the test. Third run: `9 failed`, most of them from fault 1, as an older run was open. A run with
+     both repairs is under way.
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
      Pictures 1 and 2 were taken before that and show only the empty background.

@@ -168,6 +168,17 @@ class Places(unittest.TestCase):
             self.assertEqual(sandbox_paths.owners(), Path("/x/y/owner"))
 
 
+class WhatTheAIIsTold(unittest.TestCase):
+    def test_a_screen_is_only_spoken_of_where_there_is_one(self):
+        """The browser may not run on a Mac. Then the AI has no tool for a screen, and does not hear of one."""
+        for name in ("description_2.md", "description_3.md"):
+            lines = (ROOT / "descriptions" / name).read_text("utf-8").splitlines()
+            for screen in (True, False):
+                there = {"vm": True, "sandbox": True, "linux_vm": False, "screen": screen, "no_screen": not screen, "sandbox_screen": screen}
+                told = " ".join(line for line in lines if (tag := re.match(r"\[(\w+)\] ", line)) and there.get(tag[1]))
+                self.assertEqual("{t_desktop}" in told, screen, name)
+
+
 class ACutRead(unittest.TestCase):
     """A thread that waits for a server has to end at once when the reply is cut, each time. On macOS
     it did not always, when the socket was closed right after it was shut."""

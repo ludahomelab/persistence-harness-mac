@@ -18,6 +18,7 @@ if sys.platform == "darwin":
     from macos import login_item
 
 MAC = sys.platform == "darwin"
+LIMITS = ("limit_ai_time", "limit_ai_files") if MAC else ()  # (harness/sandbox_world.py)
 ROUTE = "/api/app"
 QUIT, ADD = f"{ROUTE}/quit", f"{ROUTE}/add"
 ROUTES = frozenset({ROUTE, QUIT, ADD})
@@ -58,6 +59,7 @@ class Own:
             AWAKE: settings(self.data).get(AWAKE, True) is not False,
             SIGN_IN: signs_in is True,
             **self._newer(),
+            **{name: settings(self.data).get(name, False) is not False for name in LIMITS},
             "notes": [OTHER_COPY] if signs_in == setup.OTHER else [],
             "repair": self.lacking(self.data, place.HERE, fetch.load_parts()),
         }
@@ -102,7 +104,7 @@ class Own:
 
     def _change(self, body: dict) -> tuple:
         ((name, wanted),) = body.items() if len(body) == 1 else (("", None),)
-        if name not in {AWAKE, SIGN_IN, *self._newer()} or type(wanted) is not bool:
+        if name not in {AWAKE, SIGN_IN, *self._newer(), *LIMITS} or type(wanted) is not bool:
             return HTTPStatus.BAD_REQUEST, {"error": NOT_UNDERSTOOD}
         try:
             if name == SIGN_IN:

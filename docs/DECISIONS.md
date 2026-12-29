@@ -36,6 +36,37 @@ asked on the way; this is the place to disagree with one.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
 
+## The AI's freedom inside the VM
+
+- **No limit on time or size, unless the owner switches one on.** The first Mac port ended every program after 5
+  minutes of processor time and every file at 1 GB. Both are now switches under "Settings" and off. The
+  time a command may take is still the harness's own rule, as on Windows.
+- **It installs what it likes, in its own home.** Python packages with `pip`, and other programs with `micromamba`
+  (conda-forge), which is one file, needs no administrator and no compiler, and still makes programs for
+  Intel. Homebrew in a private folder was looked at and left out: Homebrew itself calls that unsupported, it would
+  build nearly everything on an Intel Mac from source, and its Intel support ends in September 2027.
+- **A browser it can click in, and no desktop.** macOS gives a screen only to the account that is signed in, and
+  letting the AI into the owner's screen would open the page and every program of the owner to it. Its
+  own browser runs without a window, in its account and sandbox. The `desktop` tool takes pictures of it, clicks,
+  types and scrolls.
+- **The browser is `chrome-headless-shell`**, which Google makes for servers and tests. The Chrome that people use was tried
+  first: it does not start in the sandbox, because it asks for a screen and for dozens of services of the account
+  that is signed in. The installer loads the newest one from Google (100 MB) and replaces it at every repair or update.
+  Its own inner sandbox is off, because macOS allows none within another. So a website that breaks out of the
+  browser is where the AI's commands are, and no further.
+- **One permission more in the sandbox, for the browser alone.** The parts of a Chrome find each other under a name that
+  the first of them registers with macOS, `org.chromium.Chromium.MachPortRendezvousServer.` and a number. The sandbox lets that name through and
+  no other. With it the browser opens pages, clicks and takes pictures on macOS 15 and 26 (Intel). It asks for about thirty things more
+  (the window server, the clipboard, the place on earth, the graphics card), gets none of them, and works.
+- **No screen where the browser does not run.** Whether it starts for an account that is not signed in depends on macOS.
+  Outside the sandbox it did not on macOS 15: macOS's own window manager library ended it, and Firefox as well. Inside, it never
+  reaches that library's service. macOS 14 is not known yet. So the installer tries the browser once as the AI would use it. Where it does
+  not run, it is deleted again, and the AI has no `desktop` tool and is not told of a screen. Its shell, web search and pages as text do not need it.
+- **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
+  not allowed in a sandbox, and `setsid` does not exist there.
+- **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,
+  the stops and the page. `tests/mac_vm/walls.py` tries to get out in about fifty ways and says what became of each.
+
 ## The model
 
 - **Anywhere: this Mac, a number in the home network, or https to any place.** The rules for addresses are

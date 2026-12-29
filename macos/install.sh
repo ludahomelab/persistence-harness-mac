@@ -39,6 +39,8 @@ echo "Loading the parts the harness needs..."
 "$PYTHON" -m pip install --quiet --disable-pip-version-check --only-binary :all: -r "$SUPPORT/packages.txt"
 echo "Loading the model that searches the AI's own archive (1.3 GB, once)..."
 "$PYTHON" -m macos.search_model "$SUPPORT/embedding"
+echo "Loading the AI's own browser (100 MB)..."
+"$PYTHON" -m macos.ai_browser "$SUPPORT/browser"
 if [[ "${1:-}" == --parts-only ]]; then
   echo "The parts are here. Nothing else was set up."
   exit 0
@@ -49,6 +51,9 @@ if ! sudo -n -u "$AI_USER" -- /usr/bin/true 2>/dev/null; then
   echo "Making the AI's own account on this Mac. macOS asks for your password for that."
   "$ROOT/macos/setup-sandbox.sh"
 fi
+
+echo "Trying the AI's browser..."
+"$PYTHON" -m macos.ai_browser "$SUPPORT/browser" try
 
 cat > "$SUPPORT/place.txt" <<EOF
 machine=

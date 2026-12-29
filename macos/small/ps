@@ -1,0 +1,166 @@
+"""ps, pgrep and pkill for the AI's account on a Mac. macOS's own ps belongs to root, which no program in
+the sandbox may start, and its pgrep asks a service that the sandbox keeps away. This one asks the kernel
+for the account's own processes and knows the usual options. (Put into the run by harness/sandbox_world.py.)"""
+
+import ctypes
+import os
+import re
+import signal
+import struct
+import sys
+import time
+
+ROW, PID, PARENT, STATE, NAME = 648, 40, 560, 36, 243
+LIBC = ctypes.CDLL(None, use_errno=True)
+STATES = {1: "I", 2: "R", 3: "S", 4: "T", 5: "Z"}
+
+
+def sysctl(*name):
+    asked, size = (ctypes.c_int * len(name))(*name), ctypes.c_size_t(0)
+    if LIBC.sysctl(asked, len(name), None, ctypes.byref(size), None, 0):
+        return b""
+    size.value += size.value // 4 + 1024
+    room = ctypes.create_string_buffer(size.value)
+    return b"" if LIBC.sysctl(asked, len(name), room, ctypes.byref(size), None, 0) else room.raw[: size.value]
+
+
+def words(pid):
+    raw = sysctl(1, 49, pid)
+    if len(raw) < 5:
+        return []
+    count, rest = struct.unpack_from("=i", raw)[0], raw[4:]
+    rest = rest[rest.find(b"\0"):].lstrip(b"\0")
+    return [re.sub(r"[\x00-\x1f\x7f]+", " ", os.fsdecode(word)) for word in rest.split(b"\0")[:count]]
+
+
+def used(pid):
+    """(bytes of memory, seconds of processor time)"""
+    room = ctypes.create_string_buffer(96)
+    try:
+        if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pidinfo(pid, 4, ctypes.c_uint64(0), room, 96) <= 0:
+            return 0, 0.0
+    except (OSError, AttributeError):
+        return 0, 0.0
+    memory, one, two = struct.unpack_from("=8xQQQ", room.raw)
+    top, below = 1, 1
+    if os.uname().machine == "arm64":
+        top, below = 125, 3
+    return memory, (one + two) * top / below / 1e9
+
+
+def processes():
+    raw = sysctl(1, 14, 5, os.getuid())
+    for at in range(0, len(raw) - ROW + 1, ROW):
+        pid, = struct.unpack_from("=i", raw, at + PID)
+        name = raw[at + NAME: at + NAME + 17].split(b"\0")[0].decode("utf-8", "replace")
+        given = words(pid) or [f"({name})"]
+        if given[1:2] == ["-e"] and given[2:3] and given[2].startswith('use strict;$SIG{PIPE}="IGNORE"'):
+            continue  # (what the harness started to look after a command)
+        yield {
+            "pid": pid,
+            "ppid": struct.unpack_from("=i", raw, at + PARENT)[0],
+            "stat": STATES.get(raw[at + STATE], "?"),
+            "began": struct.unpack_from("=q", raw, at)[0],
+            "comm": name,
+            "args": given,
+        }
+
+
+def span(seconds):
+    seconds = max(0, int(seconds))
+    hours, rest = divmod(seconds, 3600)
+    return (f"{hours}:" if hours else "") + f"{rest // 60:02}:{rest % 60:02}"
+
+
+FIELDS = {
+    "pid": ("PID", lambda one: str(one["pid"])),
+    "ppid": ("PPID", lambda one: str(one["ppid"])),
+    "user": ("USER", lambda one: os.environ.get("USER", "?")),
+    "stat": ("STAT", lambda one: one["stat"]),
+    "rss": ("RSS", lambda one: str(used(one["pid"])[0] // 1024)),
+    "time": ("TIME", lambda one: span(used(one["pid"])[1])),
+    "etime": ("ELAPSED", lambda one: span(time.time() - one["began"])),
+    "comm": ("COMM", lambda one: one["args"][0]),
+    "command": ("COMMAND", lambda one: " ".join(one["args"])),
+}
+SAME = {"args": "command", "cmd": "command", "state": "stat", "s": "stat", "uid": "user", "cputime": "time", "ucomm": "comm", "ruser": "user"}
+
+
+def ps(given):
+    fields, only, heads = [], set(), True
+    at = 0
+    while at < len(given):
+        word = given[at]
+        if word == "-p" or word.startswith("-o") or word == "-O" or (word.startswith("-") and word.endswith(("o", "p")) and word not in ("-o", "-p")):
+            kind = "p" if word.endswith("p") or word == "-p" else "o"
+            said = word[2:] if word.startswith("-o") and len(word) > 2 else None
+            if said is None:
+                at += 1
+                said = given[at] if at < len(given) else ""
+            if kind == "p":
+                only |= {int(n) for n in re.findall(r"\d+", said)}
+            else:
+                fields += [part.partition("=") for part in said.split(",") if part.strip()]
+        elif word.isdigit():
+            only.add(int(word))
+        at += 1
+    chosen = []
+    for name, equal, head in fields:
+        name = SAME.get(name.strip(), name.strip())
+        if name in FIELDS:
+            chosen.append((name, head if equal else FIELDS[name][0]))
+    if not chosen:
+        chosen = [(name, FIELDS[name][0]) for name in ("user", "pid", "ppid", "rss", "stat", "etime", "time", "command")]
+    rows = [one for one in processes() if (one["pid"] in only if only else one["pid"] != os.getpid())]
+    heads = any(head for _, head in chosen)
+    table = ([[head for _, head in chosen]] if heads else []) + [[FIELDS[name][1](one) for name, _ in chosen] for one in rows]
+    wide = [max((len(row[k]) for row in table), default=0) for k in range(len(chosen))]
+    for row in table:
+        print(" ".join(word if k == len(row) - 1 else word.ljust(wide[k]) for k, word in enumerate(row)).rstrip())
+    return 0 if rows else 1
+
+
+def found(given, kill):
+    sign, full, exact, long, newest, oldest, pattern = signal.SIGTERM, False, False, False, False, False, None
+    skip = False
+    for word in given:
+        if skip:
+            skip = False
+        elif word in ("-u", "-U", "-P", "-g", "-t"):
+            skip = True
+        elif kill and re.fullmatch(r"-(?:\d+|(?:SIG)?[A-Z][A-Z0-9]+)", word):
+            sign = int(word[1:]) if word[1:].isdigit() else signal.Signals["SIG" + word[1:].removeprefix("SIG")]
+        elif word.startswith("-") and len(word) > 1:
+            full, exact, long = full or "f" in word, exact or "x" in word, long or "l" in word or "a" in word
+            newest, oldest = newest or "n" in word, oldest or "o" in word
+        else:
+            pattern = word
+    if pattern is None:
+        print("usage: pgrep [-flnox] pattern", file=sys.stderr)
+        return 2
+    hits, there = [], list(processes())
+    parents, me = {one["pid"]: one["ppid"] for one in there}, os.getpid()
+    above = {me}
+    while me in parents and parents[me] not in above:  # (never the shell that asks, nor what it runs in)
+        me = parents[me]
+        above.add(me)
+    for one in there:
+        line = " ".join(one["args"]) if full else os.path.basename(one["args"][0]).lstrip("-") or one["comm"]
+        if one["pid"] not in above and (re.fullmatch if exact else re.search)(pattern, line):
+            hits.append(one)
+    hits.sort(key=lambda one: one["began"])
+    hits = hits[-1:] if newest else hits[:1] if oldest else hits
+    for one in hits:
+        if kill:
+            try:
+                os.kill(one["pid"], sign)
+            except ProcessLookupError:
+                pass
+        else:
+            print(one["pid"], " ".join(one["args"])) if long else print(one["pid"])
+    return 0 if hits else 1
+
+
+if __name__ == "__main__":
+    name, given = os.path.basename(sys.argv[0]), sys.argv[1:]
+    sys.exit(ps(given) if name == "ps" else found(given, name == "pkill"))

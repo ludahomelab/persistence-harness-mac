@@ -28,6 +28,7 @@ Three words: **as is** (the same file does it here), **Mac version** (something 
 | `f9fe67f`, `03c86ef` One other Tailscale account may ask to connect | as is, with a Mac's way to see who connects | `app/entry.py`, `macos/neighbours.py` |
 | `fe0b51d`, `bd7127c`, `368701d`, `a2f3718`, `e3616c1`, `884dabe`, `611a67c` Training data and lessons | as is | `harness/details/training.py`, `ui/lessons.py`. At this Mac only, as at the PC on Windows. |
 | `bd3a378`, `4b710df`, `cda1532` The connection to an AI in another harness (Link) | as is | `harness/peer*.py`. Off until the owner makes a connection. |
+| `478e07b` (after `8384ff3`) A refused name, address or key says what to change. "harness" may stand beside another word in a name. | as is | `harness/peer_link.py`, `harness/peer_transport.py` |
 
 ## Taken over from the Linux version
 

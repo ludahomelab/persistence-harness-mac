@@ -35,9 +35,10 @@ The repository is public: no names, addresses, keys or passwords here.
 
 5. **The app has never shown a notice of macOS.** Its AppleScript in `macos/menu.py` begins with `on run given`, and `given` is a word that
    AppleScript keeps for itself: "syntax error ... (-2741)". What it says is thrown away, so nobody saw it. Now `on run argv`: exit 0.
-   **Still NOT solved: no notice is seen on the screen.** macOS files it under Script Editor, which was never allowed to show any here, and
+   **Then still not seen.** macOS files it under Script Editor, which was never allowed to show any here, and
    does not ask: "com.apple.ScriptEditor2 needs a valid url to ask permissions, none found", `visibility: []`. So the words in `macos/menu.py`,
-   "It needs no yes for this app alone", are not right on macOS 15.8.5. **To be decided by Duet:** send it as the app itself, or say it in the help.
+   "It needs no yes for this app alone", are not right on macOS 15.8.5. **With Duet's `macos/notice.py` macOS now asks:** "Persistence Harness"
+   Notifications, with the app's picture. The owner's answer, a notice after it and a click on one are still to be tested.
 6. **The Terminal window never closed by itself** after Install and Emergency stop: the same word in `macos/terminal.sh`. Repaired in the same way.
    Checked by the list of windows: with the old text the window stays, with the new one it closes after about 2 seconds, also with
    the real "Emergency stop". After a fault it stays, as it should. "Install" itself was not double-clicked again.
@@ -157,7 +158,8 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
      under 6 seconds. Save, the list of checkpoints and Load work (with repair 3). The one error in the browser's console is `/api/dictation` with 404.
    - The menu, with a run at work: the state, Open, Stop, Quit and Emergency stop are there and can be chosen. Quit asks "A run is working" and says
      what it does. After Cancel the run goes on in the same program. Emergency stop asks too, and Cancel leaves the run alone.
-     Stop and Quit to the end from the menu: after the long run, as they would end it.
+     To the end, after the long run: Stop ended the run in 4 seconds and the app stayed open. After a new Start, Quit with "Stop the run and quit"
+     closed run, page and app in 4 seconds. Nothing of the harness was left, and the archive's integrity check says `ok`.
    - Small: each opening of the app adds one more tab to Safari. The old ones stay and say "Reconnecting...".
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.
@@ -170,7 +172,17 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    Before that, three whole sets ran at once by my mistake. Two passed, one had a failure whose name was lost when I ended it.
    With the repairs, all passed again but one: `test_peer_runs.InRealTime` ran out of time beside the app test. Alone it passed three times of three.
    Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
-10. VM-specific: restart, snapshot/rollback, network loss, long run — not started
+   **After merging `mac/vm-repairs` (up to `c8df474`) into this branch** (two places collided, Duet's text was taken in both):
+   - `units.py`: `Ran 300 tests`, `OK`, 2 skipped. `app.py` in a fresh folder: `0 failed`. `models_page.py`: `0 failed`.
+   - `every_page.py`: first `3 failed`, all three about backups in a chosen folder. **A fault of the test, not of the program:** it makes a backup itself,
+     but `harness/place.py` reads `PERSISTENCE_SUPPORT` when it is imported, and the test set it later. GitHub sets it for the whole job, so it is
+     never seen there. Repaired in the test: it is set before the imports. Then, without the variable: `0 failed`.
+10. What a VM does and a Mac does not: the long run is done. Loss of the network, restart, Shutdown and Start, and snapshots are not.
+    - **Long run, 2 hours (03:59 to 05:59) - no fault, but a light load.** The made-up model asks for a pause of a minute after each reply, so this was
+      about two replies a minute, and nearly every look found the run "paused". It says little about hours of hard work.
+      25 looks, one each 5 minutes: no error in the log, no restart of the harness. Memory of the harness's Python: 1.69 GB at first, 1.27 GB in the
+      middle, 1.37 GB at the end, so it did not grow over the two hours. All programs of the AI's account: 164 MB, then 112 MB. Swap went from 1000 to 456 MB.
+      The run's folder: 4 MB to 10 MB. The harness's own log warns of low memory (0.1 to 0.3 GB free, warning under 2 GB) at each start with 8 GB.
 11. Resource use, measured once with a made-up run at work: the harness's Python and the made-up model server together 1.7 GB, the AI's browser 0.2 GB,
     Safari 1.2 GB, Claude 1.2 GB. On disk: `.venv` 0.3 GB, the search model 1.2 GB, the AI's browser 0.2 GB. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
     browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.

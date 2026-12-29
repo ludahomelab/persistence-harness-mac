@@ -20,6 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests" / "mac_vm")]
+if __name__ == "__main__" and sys.argv[1:]:  # (the harness reads it when it is imported, and this program makes a backup itself)
+    os.environ["PERSISTENCE_SUPPORT"] = str(Path(sys.argv[1]).resolve())
 
 import model_server  # noqa: E402
 

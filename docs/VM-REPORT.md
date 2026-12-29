@@ -10,7 +10,17 @@ The repository is public: no names, addresses, keys or passwords here.
   They come after the run of some hours.
 - **Last updated:** 2026-12-29.
 
-## For Duet: six faults of the program, found and repaired here
+## For Duet: seven faults of the program, found and repaired here
+
+7. **THE MOST SERIOUS ONE: after a restart of the Mac, no run could be opened any more.** The page and Start answered 503, "The page of the run could not be
+   opened. It is tried again.", for ever. `logs/host-start.log`: `SelectionConflict: The registered storage roots have changed.` Nothing had changed.
+   The list of runs remembers its folders by `st_dev` and `st_ino`, and macOS gives its volumes new numbers at each start: 16777223 before, 16777224 after.
+   Proven: with the old number put in, all three test folders give exactly the remembered value. The archive was whole (`integrity_check`: ok).
+   Repaired: `harness/volume.py` takes the volume's UUID on a Mac. Used in `_identity()` of `harness/run_library.py` (list of runs, signatures) and
+   of `harness/world/runs.py` (programs that a stop cut off). A volume without a UUID keeps its number as before, so on such a one (some USB sticks) the
+   fault can still come. Test: `AfterARestart` in `tests/test_mac_parts.py`, seen to fail without the repair. No restart had been tested before this one.
+   **Please look at two things:** a data folder made BEFORE this repair is refused after it, as its remembered value has the old form. I made no way over, as
+   I know of no real run on a Mac yet. And Linux may have the same fault where disks change their order; that was not looked at.
 
 1. **No checkpoint could be made on a Mac, and no used run could be left for another one.** `_scratch()` in `scripts/checkpoint.py` takes the
    system's temporary folder. macOS names it `/var/folders/...`, and `/var` is a link to `/private/var`. `_ordinary()` refuses links, so
@@ -168,7 +178,7 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
      pictures are not in the repository, as they show the owner's screen.
 7. Proxmox console screen/input — not started
 8. **Models page and the page for another AI (`tests/mac_vm/models_page.py`) - PASS.** `0 failed`, exit 0.
-9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`. With all four repairs, in three parts: 291 tests, `OK`, 2 skipped.
+9. **All other tests (`tests/mac_vm/units.py`) - PASS.** `Ran 286 tests in 85.806s`, `OK`. With all four repairs, in three parts: 291 tests, `OK`, 2 skipped. With repair 7: 301 tests, `OK`, 2 skipped.
    Before that, three whole sets ran at once by my mistake. Two passed, one had a failure whose name was lost when I ended it.
    With the repairs, all passed again but one: `test_peer_runs.InRealTime` ran out of time beside the app test. Alone it passed three times of three.
    Steps 5, 6 (first run), 8 and 9 ran on the program as it was before pull request 7, which changed documents and `walls.py` only.
@@ -177,12 +187,17 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - `every_page.py`: first `3 failed`, all three about backups in a chosen folder. **A fault of the test, not of the program:** it makes a backup itself,
      but `harness/place.py` reads `PERSISTENCE_SUPPORT` when it is imported, and the test set it later. GitHub sets it for the whole job, so it is
      never seen there. Repaired in the test: it is set before the imports. Then, without the variable: `0 failed`.
-10. What a VM does and a Mac does not: the long run is done. Loss of the network, restart, Shutdown and Start, and snapshots are not.
+10. What a VM does and a Mac does not: the long run is done. So is the loss of the network. Shutdown and Start, and snapshots are not.
     - **Long run, 2 hours (03:59 to 05:59) - no fault, but a light load.** The made-up model asks for a pause of a minute after each reply, so this was
       about two replies a minute, and nearly every look found the run "paused". It says little about hours of hard work.
       25 looks, one each 5 minutes: no error in the log, no restart of the harness. Memory of the harness's Python: 1.69 GB at first, 1.27 GB in the
       middle, 1.37 GB at the end, so it did not grow over the two hours. All programs of the AI's account: 164 MB, then 112 MB. Swap went from 1000 to 456 MB.
       The run's folder: 4 MB to 10 MB. The harness's own log warns of low memory (0.1 to 0.3 GB free, warning under 2 GB) at each start with 8 GB.
+    - **Loss of the network, 5 minutes (`ifconfig en0 down`, 06:21 to 06:26) - PASS.** The run stayed alive and showed "model_down" on the way. Three tries
+      failed (after 1, 2 and 4 minutes), and at 06:29 "the model server answered again after 7m". So it can take some minutes after the network is back,
+      as the waits grow. The run then went on, with a reply each minute until 06:43. The internet answered this VM again more than a minute after `up`.
+    - **Restart with a run at work (06:43) - FAILED, then repaired (fault 7).** The VM was restarted, not by me. As expected no run started by itself, and the app
+      did not open (not switched on). Nothing was left as the AI's account. Then the run could not be opened. To be repeated with the repair.
 11. Resource use, measured once with a made-up run at work: the harness's Python and the made-up model server together 1.7 GB, the AI's browser 0.2 GB,
     Safari 1.2 GB, Claude 1.2 GB. On disk: `.venv` 0.3 GB, the search model 1.2 GB, the AI's browser 0.2 GB. Seen in a run's log beside the app test: "low resources: free memory 0.5 GB (warning under 2 GB)", with Claude, two
     browsers and two tests open. Disk after all this: 14 GB used, 34 GB free.

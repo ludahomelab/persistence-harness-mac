@@ -6,6 +6,7 @@ import os
 import plistlib
 import re
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -387,6 +388,30 @@ class DeletingARun(unittest.TestCase):
             self.assertEqual(sandbox_world.clear_out(life), "")
             run_removal._delete_run(life)
             self.assertFalse(life.exists())
+
+
+@unittest.skipUnless(MAC, "macOS numbers its volumes anew at each start")
+class AfterARestart(unittest.TestCase):
+    def test_a_folder_is_known_though_its_volume_has_another_number(self):
+        """Every run was refused after a restart of the Mac: "The registered storage roots have changed." """
+        from harness import run_library
+        from harness.world.runs import Ledger
+
+        def renumbered(path):
+            now = list(os.lstat(path))
+            now[stat.ST_DEV] += 1
+            return os.stat_result(now)
+
+        with tempfile.TemporaryDirectory(dir="/Users/Shared") as folder:
+            one, other = Path(folder) / "one", Path(folder) / "other"
+            one.mkdir()
+            other.mkdir()
+            ways = (lambda path: run_library._identity(path, directory=True), lambda path: Ledger(path)._identity())
+            for way in ways:
+                before = way(one)
+                self.assertNotEqual(before, way(other))
+                with mock.patch.object(Path, "lstat", renumbered):
+                    self.assertEqual(way(one), before)
 
 
 @unittest.skipUnless(MAC, "macOS's own AppleScript")

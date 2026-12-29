@@ -16,6 +16,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import volume
 from .fixture_targets import direct
 from .life_folder import LIFE_FILE
 from .startguard import START_MARK
@@ -78,7 +79,7 @@ def _identity(path: Path, *, directory: bool = False, optional: bool = False) ->
     expected = stat.S_ISDIR if directory else stat.S_ISREG
     if not expected(info.st_mode) or not info.st_ino:
         raise ValueError("Unverified run entry.")
-    return info.st_dev, info.st_ino, getattr(info, "st_birthtime_ns", None)
+    return volume.of(path, info), info.st_ino, getattr(info, "st_birthtime_ns", None)
 
 
 def check_store(path: Path) -> None:

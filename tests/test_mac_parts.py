@@ -278,6 +278,72 @@ class CheckpointOnAMac(unittest.TestCase):
             checkpoint._scratch("/Users/Shared/made-up/life", Path("/tmp"))
 
 
+@unittest.skipUnless(UNIX, "not on Windows")
+class FilesForTheAI(unittest.TestCase):
+    def test_a_message_with_a_file_is_told_as_on_windows(self):
+        """With a list in place of names, the page could show no messages and no runs any more."""
+        import hashlib
+
+        from harness.sandbox_files import SandboxGuest
+
+        with tempfile.TemporaryDirectory() as folder:
+            guest = SandboxGuest(Path(folder))
+            guest.put("a", [(0, 0, 3, [b"abc"])], 3)
+            one = {"n": 0, "path": "a file.txt", "sha256": hashlib.sha256(b"abc").hexdigest()}
+            self.assertEqual(guest.check("a", [one], 3), ([], {}))
+
+
+@unittest.skipUnless(UNIX, "Windows keeps an open file")
+class ThePagesConnections(unittest.TestCase):
+    WRITER = (
+        "import sqlite3, sys\n"
+        "db = sqlite3.connect(sys.argv[1])\n"
+        "db.execute('PRAGMA journal_mode=WAL')\n"
+        "db.execute('CREATE TABLE IF NOT EXISTS t(x TEXT)')\n"
+        "db.executemany('INSERT INTO t VALUES (?)', [('x' * 500,)] * int(sys.argv[2]))\n"
+        "db.commit()\n"
+        "db.close()\n"
+    )
+
+    def write(self, file, rows):
+        subprocess.run([sys.executable, "-c", self.WRITER, str(file), str(rows)], check=True)
+
+    def test_a_log_that_was_deleted_under_them(self):
+        """Opening the archive as a plain file took their locks away, and the run's stop then deleted its log."""
+        from ui.db import ReadOnlyDb
+
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "life.db"
+            self.write(file, 50)
+            page = ReadOnlyDb(file)
+            self.addCleanup(page.close)
+            self.assertEqual(page.value("SELECT COUNT(*) FROM t"), 50)
+            file.read_bytes()
+            for more, whole in ((300, 350), (2000, 2350)):
+                self.write(file, more)
+                self.assertEqual(page.value("SELECT COUNT(*) FROM t"), whole)
+
+    def test_going_back_opens_no_database_as_a_file(self):
+        from harness import checkpoint_load
+
+        with tempfile.TemporaryDirectory() as folder:
+            life, stage = Path(folder) / "life", Path(folder) / "stage"
+            for place, words in ((life, b"now"), (stage, b"then")):
+                (place / "data").mkdir(parents=True)
+                (place / "data" / "life.db").write_bytes(words)
+            read = []
+
+            class Backend:
+                DATABASES = {Path("data/life.db")}
+                _walk = staticmethod(lambda _life: (["data/life.db"], []))
+                _sha = staticmethod(lambda path: read.append(path) or "a digest")
+
+            one = checkpoint_load.Loading(life, Backend, lambda _rel: False)
+            one._replace = lambda *_: None
+            one._files(stage, {"data/life.db": "a digest"})
+            self.assertEqual(read, [stage / "data" / "life.db"])
+
+
 @unittest.skipUnless(MAC and not sandbox_world.account_problem(), "needs the AI's account on a Mac")
 class DeletingARun(unittest.TestCase):
     def test_what_the_ai_shut_goes_too(self):

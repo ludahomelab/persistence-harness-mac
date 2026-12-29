@@ -250,7 +250,7 @@ class SandboxGuest:
                     raise GuestRefused("place")
                 named.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(here / f"{one['n']}.part", named)
-        return bad, []
+        return bad, {}
 
     def plan(self, key: str, into: str, names: list[str], stop=None) -> list[str]:
         top, parts = self._place(into)

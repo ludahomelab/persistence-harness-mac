@@ -118,7 +118,7 @@ class Test:
         if check("a file is taken", status == 200, (status, said)):
             status, said = page.post("/api/files/piece", {"batch": batch, "n": said["files"][0]["n"], "at": 0, "data": base64.b64encode(words).decode()})
             check("whole", status == 200 and said["have"] == len(words), (status, said))
-        self.steps(shell("sleep 6"), shell("find / -name 'Notes of mine*' 2>/dev/null | head -3; find ~ /memory /tmp -name 'Notes of mine*' -exec cat {} + | sort -u; echo looked-$((5+5))"))
+        self.steps(shell("sleep 6"), shell("find ~ /memory /tmp -name 'Notes of mine*' -exec cat {} + | sort -u; echo looked-$((5+5))"))
         status, said = page.post("/api/send", {"text": "Please read my file.", "attachment": None, "pictures": [], "message_id": batch, "as_message": True, "files": batch})
         check("a message with a file is sent", status == 200 and said.get("sent"), (status, said))
         got = self.heard("looked-10", 180)

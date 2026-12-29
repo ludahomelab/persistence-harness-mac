@@ -29,6 +29,7 @@ import threading
 import time
 from contextlib import suppress
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .sandbox_files import SandboxFiles, folder, plain_file
 from .sandbox_paths import (
@@ -134,7 +135,8 @@ _HELPERS = tuple(
 def sandbox_world(settings) -> World:
     """Nothing is started here. The first command opens the box."""
     life = Path(settings.data_dir).parent
-    shell = SandboxShell(Box.of(life, Path(settings.world_dir), settings.shown_timezone))
+    shell = SandboxShell(Box.of(life, Path(settings.world_dir), settings.shown_timezone,
+                                getattr(settings, "server_url", "")))
     fetcher = CurlFetcher(shell, proxy=f"http://127.0.0.1:{PROXY_PORT}")
     search = WebSearch.of(fetcher, tuple(getattr(settings, "search_sites", ())))
     return World(shell, fetcher, search, SandboxDesktop(life, shell), SandboxFiles(settings.world_dir))
@@ -294,14 +296,16 @@ def filter_of(life: Path) -> tuple[dict | None, bool]:
     return None, not running
 
 
-def filter_command(life: Path, harness: int, zone: str) -> list[str]:
+def filter_command(life: Path, harness: int, zone: str, model_url: str = "") -> list[str]:
     """How the web filter is started: with nothing of the harness in reach (-I), and until the
-    harness that it serves has ended, however it ended."""
+    harness that it serves has ended, however it ended. `model_url`: the AI's commands may not go
+    to the server of their own model, also when that is a public address."""
     import certifi
 
     program = Path(__file__).resolve().parents[1] / "vm" / "egress_proxy.py"
     return [sys.executable, "-I", str(program), "--port", str(PROXY_PORT), "--log-dir", str(filter_logs(life)),
-            "--qemu-pid", str(harness), "--cafile", certifi.where(), "--shown-timezone", zone]  # fmt: skip
+            "--qemu-pid", str(harness), "--cafile", certifi.where(), "--shown-timezone", zone,
+            *(("--model-host", host) if (host := urlsplit(model_url).hostname) else ())]  # fmt: skip
 
 
 def _filter_env() -> dict:
@@ -360,17 +364,18 @@ class Box:
     _all: dict[Path, Box] = {}
     _guard = threading.RLock()
 
-    def __init__(self, life: Path, world_dir: Path, zone: str = "local"):
+    def __init__(self, life: Path, world_dir: Path, zone: str = "local", model_url: str = ""):
         self.life, self.world_dir, self.zone = Path(life), Path(world_dir), zone
+        self.model_url = model_url
         self.lock = None
         self.proxy: subprocess.Popen | None = None
         self.again = 0.0
         self.profile = ""
 
     @classmethod
-    def of(cls, life: Path, world_dir: Path, zone: str = "local") -> Box:
+    def of(cls, life: Path, world_dir: Path, zone: str = "local", model_url: str = "") -> Box:
         with cls._guard:
-            return cls._all.setdefault(Path(life), cls(life, world_dir, zone))
+            return cls._all.setdefault(Path(life), cls(life, world_dir, zone, model_url))
 
     def open(self) -> None:
         """MachineUnreachable, with the reason, when the model's commands cannot run now."""
@@ -421,7 +426,7 @@ class Box:
         port.unlink(missing_ok=True)
         with open(folder / "filter.log", "ab") as log:
             proxy = subprocess.Popen(
-                filter_command(self.life, os.getpid(), self.zone), env=_filter_env(),
+                filter_command(self.life, os.getpid(), self.zone, self.model_url), env=_filter_env(),
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             )  # fmt: skip
         end = time.monotonic() + FILTER_SECONDS

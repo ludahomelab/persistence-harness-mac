@@ -8,8 +8,10 @@ The folder gets a run of its own (PERSISTENCE_SUPPORT). No other run on this Mac
 
 import json
 import os
+import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -44,13 +46,19 @@ def wait(until, seconds: float = 25) -> bool:
 def main() -> int:
     folder = Path(sys.argv[1]).resolve()
     life = folder / "life"
-    server = model_server.serve(0, context=65536, key=KEY)
-    import threading
+    # At this Mac's address in its network, as a model on another computer is reached.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("1.1.1.1", 53))
+        here = s.getsockname()[0]
+    server = model_server.serve(0, "0.0.0.0", context=65536, key=KEY)
+    port, mind = server.server_port, server.mind
 
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    mind = server.mind
-    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_PORT": "8799", "PERSISTENCE_CONTEXT": "65536",
-           "PERSISTENCE_BASE_URL": f"http://127.0.0.1:{server.server_port}/v1"}  # fmt: skip
+    def answering(one) -> None:
+        threading.Thread(target=one.serve_forever, daemon=True).start()
+
+    answering(server)
+    env = {**os.environ, "PERSISTENCE_SUPPORT": str(folder), "PERSISTENCE_PORT": "8799",
+           "PERSISTENCE_BASE_URL": f"http://{here}:{port}/v1"}  # fmt: skip
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
 
     def script(name: str, **more: str) -> subprocess.CompletedProcess:
@@ -111,10 +119,22 @@ def main() -> int:
         check("within ten seconds", time.monotonic() - began < 10, time.monotonic() - began)
         check("nothing is left", quiet(), sandbox_world.programs())
 
-        steps(shell("echo third"), shell("sleep 200", 250))
+        steps(shell("echo third"), shell(f"curl -sm4 --noproxy '*' http://{here}:{port}/v1/models || echo not directly; "
+                                         f"curl -sm9 http://{here}:{port}/v1/models"), shell("sleep 3"),
+              shell("echo after the pause"), shell("sleep 200", 250))  # fmt: skip
         done = script("start.sh")
         check("start after an emergency stop", done.returncode == 0, done.stdout)
         check("the model works again", wait(lambda: "> third" in answers(), 90), answers()[-2000:])
+        check("the AI's own commands do not reach the model's server",
+              wait(lambda: "not directly" in answers() and f"not allowed: {here}" in answers()), answers()[-2000:])  # fmt: skip
+        server.shutdown()
+        server.server_close()
+        time.sleep(12)
+        check("the run waits while the model's server is gone", works() and "> after the pause" not in answers())
+        server = model_server.serve(port, "0.0.0.0", context=65536, key=KEY)
+        server.mind = mind
+        answering(server)
+        check("and goes on when it is back", wait(lambda: "> after the pause" in answers(), 150), answers()[-2000:])
         wait(lambda: bool(sandbox_world.programs()))
         record = json.loads((life / "data" / "harness-process.json").read_text())
         supervisor = json.loads((life / "data" / "supervisor-process.json").read_text())

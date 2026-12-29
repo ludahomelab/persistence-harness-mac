@@ -70,6 +70,37 @@ asked on the way; this is the place to disagree with one.
   filter's walls. For one on the internet the filter is told its name (`--model-host`) and refuses the name and
   its addresses, as it does with Link's relays.
 
+## The app
+
+- **The icon is an app that the installer makes on this Mac.** A folder with a name, a picture and one line
+  that starts the program. Made here, it needs no signature and no notarization. It is not in the Dock: it
+  lives in the menu bar, as programs do that go on without a window.
+- **The page stays in the browser.** An own window would need a second kind of program to look after, and
+  the page is made for browsers. The menu's "Open" and a second double-click bring the page that runs.
+- **Quit stops the run, and says so before.** The run is the owner's, not the icon's: closing the page,
+  signing out of the page or an end of the icon by force leaves it working. Only Stop, Quit and
+  Emergency stop end one.
+- **The background part is the one of Windows and Linux** (`app/host.py`), with what differs in `macos/`. The
+  small page server that the first Mac port had of its own was taken away: two of them would have to be
+  kept safe. With it went its scripts for remote access. Remote access is now the program's own page.
+- **Runs can work under the page.** The first Mac port ran one at a time in a Terminal window. The runs, their
+  settings, checkpoints and Trash are now the same as on Windows.
+- **Who may speak to the page:** the ticket in its address, a cookie, and the account of the program
+  that asks. macOS tells which account a connection on this Mac belongs to, so another account
+  gets no answer. The AI's account cannot open a connection to the page at all.
+- **Keys lie in a file that only the owner's account can open**, not in the keychain: a program without a
+  developer's signature would make macOS ask for the password again after every change of Python.
+- **Windows' own picture for a device's key is not there.** On Windows that key can be kept in the
+  security chip. Here it is a file too.
+- **Tailscale is the package from Tailscale's own site.** The one from the App Store needs an Apple ID, and
+  runs as the owner's account, where another program could stand in for it. The program checks who made it
+  before it believes it.
+- **What stays out:** night mode, dictation (its engine is made for Windows), engines on this machine
+  (the Mac runs no model), updates by itself, and "PC mode".
+- **A checkpoint holds the mind, the notes (`/memory`) and the messages, not the AI's home folder.** On Windows it
+  holds the whole disk of the machine. Copying the home at every checkpoint would take much space on a
+  small VM. A snapshot of the VM in Proxmox holds everything.
+
 ## How it is tested
 
 - **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.

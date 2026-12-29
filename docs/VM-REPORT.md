@@ -6,8 +6,7 @@ The repository is public: no names, addresses, keys or passwords here.
 ## Where I am
 
 - **Current step:** Steps 1, 2, 3, 4 (the file), 5, 8 and 9 pass, and the test of step 6. By hand: the pages, checkpoints and going back work. The scripts that are double-clicked work too. A run of some hours (step 10) is on.
-- **Waiting for owner?** Yes: macOS asks whether "claude" (the command line part) may control the computer. The check of the menu waits for it.
-  Also for the owner: the local network window, step 7, and Shutdown, Start and snapshots in Proxmox. The owner allowed restarts of the VM.
+- **Waiting for owner?** Not now. Later for the owner: the local network window, step 7, and Shutdown, Start and snapshots in Proxmox. The owner allowed restarts of the VM.
   They come after the run of some hours.
 - **Last updated:** 2026-12-29.
 
@@ -156,6 +155,9 @@ Status will be filled in as each runs. `PERSISTENCE_SUPPORT=/Users/Shared/ph-tes
    - By hand on the page (in the browser of Claude Code, 1280x720): Live view, Run Management with Models, History, Health, Statistics, Settings
      and Help open and are whole. A message with `@ / \ |` arrived unchanged and was shown as "Read". Stop explains itself and ended the run in
      under 6 seconds. Save, the list of checkpoints and Load work (with repair 3). The one error in the browser's console is `/api/dictation` with 404.
+   - The menu, with a run at work: the state, Open, Stop, Quit and Emergency stop are there and can be chosen. Quit asks "A run is working" and says
+     what it does. After Cancel the run goes on in the same program. Emergency stop asks too, and Cancel leaves the run alone.
+     Stop and Quit to the end from the menu: after the long run, as they would end it.
    - Small: each opening of the app adds one more tab to Safari. The old ones stay and say "Reconnecting...".
    - **A permission window: screen recording.** It comes from the test (`screencapture` in `app.py`), not from the program. macOS
      lists it under Claude Code, which started the test. The owner allowed it. To be taken back at the end.

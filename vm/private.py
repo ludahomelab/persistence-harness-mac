@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 import os
 import stat
+import sys
 from ctypes import wintypes
 from pathlib import Path
 
@@ -52,6 +53,12 @@ class _ATTRIBUTES(ctypes.Structure):
         ("descriptor", ctypes.c_void_p),
         ("inherit", wintypes.BOOL),
     ]
+
+
+def _on_a_mac():
+    from macos import private
+
+    return private
 
 
 def _dlls():
@@ -106,6 +113,8 @@ def _sid_text(advapi, kernel, sid) -> str:
 
 def current_user() -> str:
     """The SID of the account this program runs as."""
+    if sys.platform == "darwin":
+        return _on_a_mac().current_user()
     advapi, kernel = _dlls()
     token = ctypes.c_void_p()
     if not advapi.OpenProcessToken(kernel.GetCurrentProcess(), 0x8, ctypes.byref(token)):
@@ -121,6 +130,8 @@ def current_user() -> str:
 
 def rights(path: Path) -> tuple[str, set]:
     """(owner, every account that some entry lets change the folder or what is made in it)."""
+    if sys.platform == "darwin":
+        return _on_a_mac().rights(path)
     advapi, kernel = _dlls()
     owner, dacl, descriptor = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
     error = advapi.GetNamedSecurityInfoW(
@@ -182,6 +193,8 @@ def _make(path: Path, user: str) -> None:
 
 
 def _close_empty(path: Path, user: str) -> None:
+    if sys.platform == "darwin":
+        return _on_a_mac().close(path, user)
     advapi, kernel = _dlls()
     descriptor = _descriptor(advapi, user)
     try:
@@ -198,6 +211,8 @@ def private_folder(path: Path | str) -> Path:
     A new folder is made closed. An empty one of this user is closed. A folder that already
     holds something is only looked at, never changed: it is taken if nobody else may write
     there, else refused. Call it before every use."""
+    if sys.platform == "darwin":
+        return _on_a_mac().private_folder(path, PrivateError)
     path = Path(path).absolute()
     if os.name != "nt":
         path.mkdir(parents=True, exist_ok=True, mode=0o700)

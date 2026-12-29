@@ -22,8 +22,8 @@ shell = sandbox_world.sandbox_world(SimpleNamespace(data_dir=life/"data", world_
 shell.run("true", 30)
 base = shell.box.profile
 small = life / "sandbox" / "bin"
-text = (ROOT / "macos/small/browser").read_text().replace("PROGRAMS = (", f"PROGRAMS = (\n    {str(prog)!r},")
-text = text.replace('"--password-store=basic",', '"--password-store=basic", "--disable-crash-reporter", "--disable-breakpad", *os.environ.get("MORE_FLAGS", "").split(),')
+text = (ROOT / "macos/small/browser").read_text().replace("program = found[-1] if found else None", f"program = {str(prog)!r}")
+text = text.replace('"--password-store=basic",', '"--password-store=basic", *os.environ.get("MORE_FLAGS", "").split(),')
 (small / "browser").write_text(f"#!{os.path.realpath(sys.executable)} -I\n" + text); (small / "browser").chmod(0o755)
 PAGE = "data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px><button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button><h1 style=margin-top:200px>Some words to see</h1>"
 def tried(rules, flags="", say=False):
@@ -53,25 +53,63 @@ def rule(op, target):
     if op.startswith("sysctl"): return f"(allow {op.split()[0]} (sysctl-name {q}))"
     return None
 place_rule = f'(allow file-read* (subpath "{place}"))'
-print("==== wide"); wide = [place_rule, "(allow mach*)(allow ipc*)(allow iokit*)(allow user-preference-read)(allow file-read*)(allow sysctl*)"]
-for flags in ("", "--in-process-gpu", "--single-process"): tried(wide, flags, True)
-rules, seen = [place_rule, "(allow file-map-executable)"], set()
-for turn in range(9):
-    print("==== turn", turn, len(rules)); good = tried(rules, "", True)
-    if good: break
-    time.sleep(2)
-    log = subprocess.run(["sudo", "log", "show", "--last", "45s", "--style", "compact", "--predicate", 'eventMessage CONTAINS "deny(1)"'], capture_output=True, text=True).stdout
-    new = 0
+T0 = time.monotonic()
+import resource
+sh("for a in 0; do sudo -u persistence-sandbox getconf DARWIN_USER_CACHE_DIR; sudo -u persistence-sandbox getconf DARWIN_USER_TEMP_DIR; done")
+own = subprocess.run(["sudo", "-u", "persistence-sandbox", "getconf", "DARWIN_USER_CACHE_DIR"], capture_output=True, text=True).stdout.strip().rstrip("/")
+own = str(Path(os.path.realpath(own)).parent) if own else "/nonexistent"
+print("own folders", own)
+home = life / "sandbox/workspace/home"
+print("==== without any sandbox, as the AI's account, one picture")
+sh(f"cd /tmp; for f in '' '--in-process-gpu'; do sudo -u persistence-sandbox env HOME={home} {prog} --no-sandbox --disable-gpu $f --user-data-dir={home}/.b1 --screenshot=/Users/Shared/ph-test/probe/life/sandbox/workspace/tmp/x.png 'data:text/html,<h1>x</h1>' 2>&1 | tail -12; ls -la /Users/Shared/ph-test/probe/life/sandbox/workspace/tmp/; done; sudo rm -f /Users/Shared/ph-test/probe/life/sandbox/workspace/tmp/x.png")
+netrules = base[base.index("(deny network*)"):]
+def whole(text, name, flags=""):
+    shell.box.profile = text
+    global base
+    keep, base = base, text
+    try: print("==", name); return tried([], flags, True)
+    finally: base = keep
+mine = " ".join(re.findall(r'\(subpath "[^"]*workspace[^"]*"\)|\(subpath "[^"]*world"\)', base))
+W = f'(allow file-write* (subpath {json.dumps(own)}))'
+ok = {}
+ok["default"] = whole("(version 1)(allow default)", "allow default")
+ok["net"] = whole("(version 1)(allow default)" + netrules, "allow default, our network")
+ok["write"] = whole("(version 1)(allow default)(deny file-write*)(allow file-write* " + mine + ')(allow file-write* (literal "/dev/null"))' + netrules, "and only our writes")
+ok["write+own"] = whole("(version 1)(allow default)(deny file-write*)(allow file-write* " + mine + ')(allow file-write* (literal "/dev/null"))' + W + netrules, "and its own cache folders")
+CLASSES = [place_rule, "(allow mach*)", "(allow ipc*)", "(allow iokit*)", "(allow user-preference*)", "(allow file-read*)", "(allow sysctl*)", W, "(allow hid-control)", "(allow file-issue-extension)", "(allow system*)", "(allow process*)", "(allow distributed-notification-post)", "(allow appleevent-send)", "(allow lsopen)"]
+usable = []
+for c in CLASSES:
+    d = subprocess.run(["sandbox-exec", "-p", "(version 1)(allow default)" + c, "/usr/bin/true"], capture_output=True, text=True)
+    if d.returncode: print("not a rule here:", c, d.stderr[:100])
+    else: usable.append(c)
+CLASSES = usable
+print("==== all classes"); good = tried(CLASSES, "", True)
+def denied():
+    time.sleep(1.5)
+    log = subprocess.run(["sudo", "log", "show", "--last", "20s", "--style", "compact", "--predicate", 'eventMessage CONTAINS "deny(1)"'], capture_output=True, text=True).stdout
+    got = {}
     for who, op, target in re.findall(r"Sandbox: ([^(]+)\(\d+\) deny\(1\) (\S+) ?(.*)", log):
-        if "headless" not in who: continue
-        key = (op, re.sub(r"\d+$", "N", target.strip()))
-        if key in seen: continue
-        seen.add(key); r = rule(op, target.strip()); print("  denied", op, target.strip()[:160], "->", bool(r))
-        if r: rules.append(r); new += 1
-    if not new: print("nothing new"); break
+        if "headless" in who: got[(op, re.sub(r"\d+$", "N", target.strip()))] = target.strip()
+    return got
 if good:
-    for r in list(rules[1:]):
-        less = [x for x in rules if x != r]
-        if tried(less): rules = less
-        if time.monotonic() > 900 + T0 if "T0" in globals() else False: break
+    rules = list(CLASSES)
+    for c in CLASSES[1:]:
+        less = [x for x in rules if x != c]
+        if tried(less): rules = less; print("not needed:", c, flush=True); continue
+        extra = []
+        for turn in range(4):
+            before = len(extra)
+            for (op, _), target in denied().items():
+                r = rule(op, target)
+                if r and r not in extra and r not in less and c.split()[1].rstrip("*)").split("-")[0] in r: extra.append(r)
+            if tried(less + extra): break
+            if len(extra) == before: extra = None; break
+        else: extra = None
+        if extra is None: print("needed whole:", c, flush=True); continue
+        for r in list(extra):
+            if time.monotonic() - T0 > 800: break
+            fewer = [x for x in extra if x != r]
+            if tried(less + fewer): extra = fewer
+        print("instead of", c, extra, flush=True); rules = less + extra
+        if time.monotonic() - T0 > 900: print("out of time"); break
     print("==== LEAST"); print("\n".join(rules)); tried(rules, "", True)

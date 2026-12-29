@@ -36,6 +36,76 @@ asked on the way; this is the place to disagree with one.
 - **No compiler and no Homebrew are needed.** Every part comes ready made (`--only-binary`). Homebrew
   calls Intel Macs and Sonoma "Tier 3", without support, and will drop Intel after September 2027.
 
+## The AI's freedom inside the VM
+
+- **No limit on time or size, unless the owner switches one on.** The first Mac port ended every program after 5
+  minutes of processor time and every file at 1 GB. Both are now switches under "Settings" and off. The
+  time a command may take is still the harness's own rule, as on Windows.
+- **It installs what it likes, in its own home.** Python packages with `pip`, and other programs with `micromamba`
+  (conda-forge), which is one file, needs no administrator and no compiler, and still makes programs for
+  Intel. Homebrew in a private folder was looked at and left out: Homebrew itself calls that unsupported, it would
+  build nearly everything on an Intel Mac from source, and its Intel support ends in September 2027.
+- **A browser it can click in, and no desktop.** macOS gives a screen only to the account that is signed in, and
+  letting the AI into the owner's screen would open the page and every program of the owner to it. Its
+  own browser runs without a window, in its account and sandbox. The `desktop` tool takes pictures of it, clicks,
+  types and scrolls.
+- **The browser is `chrome-headless-shell`**, which Google makes for servers and tests. The Chrome that people use was tried
+  first: it does not start in the sandbox, because it asks for a screen and for dozens of services of the account
+  that is signed in. The installer loads the newest one from Google (100 MB) and replaces it at every repair or update.
+  Its own inner sandbox is off, because macOS allows none within another. So a website that breaks out of the
+  browser is where the AI's commands are, and no further.
+- **`ps`, `pgrep`, `pkill`, `nohup` and `setsid` are small programs of the harness.** macOS's own `ps` and `nohup` are
+  not allowed in a sandbox, and `setsid` does not exist there.
+- **What did not get looser:** its account without rights, the sandbox, the filter, the harness, the archive,
+  the stops and the page. `tests/mac_vm/walls.py` tries to get out in about fifty ways and says what became of each.
+
+## The model
+
+- **Anywhere: this Mac, a number in the home network, or https to any place.** The rules for addresses are
+  those of the other versions (`harness/endpoint.py`, `harness/cloud.py`): without encryption nothing goes to a
+  name, because a name could lead out of the network.
+- **No address is assumed.** The first Mac port asked 127.0.0.1:8000. In a VM without a graphics card there is
+  no model at that place.
+- **The size of the context is the one the server names**, read from the same three fields as on the page, or
+  the one the owner gives. The first Mac port knew one of the three and otherwise took the smallest size
+  without a word.
+- **A paid model goes through the cloud path**, with its prices and its daily limit. It is off until the owner
+  adds one with a key.
+- **The AI's own commands do not reach its model's server, wherever it stands.** At home it is behind the
+  filter's walls. For one on the internet the filter is told its name (`--model-host`) and refuses the name and
+  its addresses, as it does with Link's relays.
+
+## The app
+
+- **The icon is an app that the installer makes on this Mac.** A folder with a name, a picture and one line
+  that starts the program. Made here, it needs no signature and no notarization. It is not in the Dock: it
+  lives in the menu bar, as programs do that go on without a window.
+- **The page stays in the browser.** An own window would need a second kind of program to look after, and
+  the page is made for browsers. The menu's "Open" and a second double-click bring the page that runs.
+- **Quit stops the run, and says so before.** The run is the owner's, not the icon's: closing the page,
+  signing out of the page or an end of the icon by force leaves it working. Only Stop, Quit and
+  Emergency stop end one.
+- **The background part is the one of Windows and Linux** (`app/host.py`), with what differs in `macos/`. The
+  small page server that the first Mac port had of its own was taken away: two of them would have to be
+  kept safe. With it went its scripts for remote access. Remote access is now the program's own page.
+- **Runs can work under the page.** The first Mac port ran one at a time in a Terminal window. The runs, their
+  settings, checkpoints and Trash are now the same as on Windows.
+- **Who may speak to the page:** the ticket in its address, a cookie, and the account of the program
+  that asks. macOS tells which account a connection on this Mac belongs to, so another account
+  gets no answer. The AI's account cannot open a connection to the page at all.
+- **Keys lie in a file that only the owner's account can open**, not in the keychain: a program without a
+  developer's signature would make macOS ask for the password again after every change of Python.
+- **Windows' own picture for a device's key is not there.** On Windows that key can be kept in the
+  security chip. Here it is a file too.
+- **Tailscale is the package from Tailscale's own site.** The one from the App Store needs an Apple ID, and
+  runs as the owner's account, where another program could stand in for it. The program checks who made it
+  before it believes it.
+- **What stays out:** night mode, dictation (its engine is made for Windows), engines on this machine
+  (the Mac runs no model), updates by itself, and "PC mode".
+- **A checkpoint holds the mind, the notes (`/memory`) and the messages, not the AI's home folder.** On Windows it
+  holds the whole disk of the machine. Copying the home at every checkpoint would take much space on a
+  small VM. A snapshot of the VM in Proxmox holds everything.
+
 ## How it is tested
 
 - **On GitHub's own Macs**, free for a public repository: `macos-15-intel`, `macos-26-intel` and `macos-26`.

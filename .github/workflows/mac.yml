@@ -1,19 +1,39 @@
+<<<<<<< HEAD
 name: Probe
+=======
+name: Mac
+
+# On GitHub's own Macs, which are free for a public repository. Two are Intel, as a macOS VM on
+# Proxmox is. There is none with Sonoma (14) any more, so 15 stands in for it. A made-up model answers.
+# A push to a branch runs it, and a pull request from that branch shows the same checks.
+>>>>>>> mac/build-5
 on:
   push:
     branches: ["mac/probe"]
 permissions:
   contents: read
 concurrency:
+<<<<<<< HEAD
   group: probe
+=======
+  group: mac-${{ github.ref_name }}
+>>>>>>> mac/build-5
   cancel-in-progress: true
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
+<<<<<<< HEAD
         os: [macos-15-intel, macos-26-intel]
     name: ${{ matrix.os }}
+=======
+        os: [macos-15-intel, macos-26-intel, macos-26]
+        what: [run, app, parts]
+        exclude:  # (the parts are the same on both Intel ones)
+          - { os: macos-26-intel, what: parts }
+    name: ${{ matrix.os }} ${{ matrix.what }}
+>>>>>>> mac/build-5
     runs-on: ${{ matrix.os }}
     timeout-minutes: 22
     env:
@@ -22,6 +42,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+<<<<<<< HEAD
       - run: |
           source macos/common.sh; source macos/python.sh
           FOUND="$(find_python)" || { install_python; FOUND="$(find_python)"; }
@@ -29,3 +50,53 @@ jobs:
           .venv/bin/python -m macos.packages /tmp/p.txt && .venv/bin/python -m pip install -q --only-binary :all: -r /tmp/p.txt
       - run: macos/setup-sandbox.sh
       - run: .venv/bin/python -B tests/mac_vm/probe.py
+=======
+      - name: What this Mac is
+        run: tests/mac_vm/facts.sh
+      - uses: actions/cache/restore@v6
+        id: search
+        with:
+          path: /Users/Shared/ph-test/run/embedding
+          key: search-model-${{ runner.os }}-${{ hashFiles('app/parts.json') }}
+      - name: The AI's account
+        run: macos/setup-sandbox.sh
+      - name: Python and the parts
+        run: |
+          mkdir -p /Users/Shared/ph-test && chmod 711 /Users/Shared/ph-test
+          macos/install.sh --parts-only
+          .venv/bin/python -VV; du -sh .venv /Library/Frameworks/Python.framework/Versions/* "$PERSISTENCE_SUPPORT/embedding"
+      - uses: actions/cache/save@v6
+        if: steps.search.outputs.cache-hit != 'true' && matrix.what == 'run' && matrix.os == 'macos-15-intel'
+        with:
+          path: /Users/Shared/ph-test/run/embedding
+          key: search-model-${{ runner.os }}-${{ hashFiles('app/parts.json') }}
+      - name: A whole run with a made-up model, installed first
+        if: matrix.what == 'run'
+        run: |
+          .venv/bin/python tests/mac_vm/made_up_life.py /Users/Shared/ph-test/run
+      - name: The program's own check
+        if: always() && matrix.what == 'run'
+        run: .venv/bin/python -m macos.selftest
+      - name: Attempts to break out as the AI's account
+        if: always() && matrix.what == 'run'
+        run: .venv/bin/python tests/mac_vm/walls.py /Users/Shared/ph-test/walls
+      - name: The tests of the parts
+        if: matrix.what == 'parts'
+        run: .venv/bin/python -B tests/mac_vm/units.py
+      - name: The app, its icon and its page
+        if: matrix.what == 'app'
+        run: .venv/bin/python tests/mac_vm/app.py /Users/Shared/ph-test/run "$RUNNER_TEMP/pictures"
+      - name: The Models page, and the page for another AI
+        if: "!cancelled() && matrix.what == 'app'"
+        run: .venv/bin/python tests/mac_vm/models_page.py /Users/Shared/ph-test/run
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.what == 'app'
+        with:
+          name: pictures-${{ matrix.os }}
+          path: ${{ runner.temp }}/pictures
+          retention-days: 5
+      - name: What the programs wrote
+        if: failure()
+        run: |
+          for f in $(find /Users/Shared/ph-test -name '*.log' -o -name '*.err' -o -name '*.out' | head -20); do echo "=== $f"; tail -40 "$f"; done
+>>>>>>> mac/build-5

@@ -3,6 +3,7 @@ The address is looked up in this table and never turned into a path."""
 
 from __future__ import annotations
 
+import sys
 from http import HTTPStatus
 from pathlib import Path
 
@@ -24,7 +25,7 @@ PICTURES = tuple(
 FILES = {
     "/help/help.js": (PAGE / "help.js", "text/javascript; charset=utf-8"),
     "/help/help.css": (PAGE / "help.css", "text/css; charset=utf-8"),
-    "/help/HOW-TO.md": (DOCS / "HOW-TO.md", "text/plain; charset=utf-8"),
+    "/help/HOW-TO.md": (DOCS / ("HOW-TO-MAC.md" if sys.platform == "darwin" else "HOW-TO.md"), "text/plain; charset=utf-8"),
     **{f"/help/{name}": (DOCS / name, "image/png") for name in PICTURES},
 }
 
@@ -38,6 +39,11 @@ def answer(path: str) -> tuple[HTTPStatus, bytes, str]:
     """For a GET of the owner's page: status, body, type."""
     try:
         file, kind = FILES[path]
-        return HTTPStatus.OK, file.read_bytes(), kind
+        body = file.read_bytes()
+        if sys.platform == "darwin" and kind.startswith("text/javascript"):
+            from macos import words
+
+            body = words.of_a_file(file.name, body)
+        return HTTPStatus.OK, body, kind
     except (KeyError, OSError):
         return HTTPStatus.NOT_FOUND, b"there is nothing here", "text/plain; charset=utf-8"

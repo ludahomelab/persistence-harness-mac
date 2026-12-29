@@ -520,7 +520,7 @@ def keep_settings(s: Settings, placed: backup_places.Placed) -> None:
     for path in (run / OPENING_FILE, *(s.data_dir / name for name in END_FILES)):
         if path.is_file():
             files[path.name] = path.read_bytes()
-    if s.world == "vm" and (internet := internet_switch.kept(run)):
+    if s.world in WITH_COMPUTER and (internet := internet_switch.kept(run)):
         files[internet_switch.RECORD] = internet
     about = {
         "name": placed.name,
@@ -577,6 +577,9 @@ def memory_files(s: Settings) -> Files:
     if s.world == "vm":
         from .world_tools import vm_world
         return vm_world(s).files
+    if s.world == "sandbox":  # (never by a link that the AI may have put there)
+        from .sandbox_files import SandboxFiles
+        return SandboxFiles(s.world_dir)
     return FolderFiles(s.world_dir)
 
 

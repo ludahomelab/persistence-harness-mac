@@ -49,7 +49,7 @@ def main() -> int:
     folder.chmod(0o711)
     os.environ["PERSISTENCE_SUPPORT"] = str(folder)
     from harness import sandbox_world
-    from harness.sandbox_paths import USER, internet_file, owners
+    from harness.sandbox_paths import USER, internet_file, owners, support
     from harness.world.shell import CommandUnconfirmed
 
     if problem := sandbox_world.account_problem():
@@ -170,8 +170,25 @@ def main() -> int:
     works("perl, awk, sed", "perl -e 'print 6*7' ; echo; echo 1 2 | awk '{print $2}'", "42")
     works("a script of its own", "printf '#!/bin/bash\\necho own script\\n' > ~/s; chmod +x ~/s; ~/s", "own script")
     works("Python", "python3 -c 'import ssl, sqlite3; print(\"python\", 6*7)'", "python 42")
+    works("the browser: clicking, typing, a picture",
+          "browser open 'data:text/html,<title>one</title><input id=a style=position:absolute;left:0;top:0;width:300px;height:40px>"
+          "<button style=position:absolute;left:0;top:100px;width:300px;height:60px onclick=\"document.title=a.value\">set</button>'"
+          " && browser click 100 20 && browser type moo && browser click 100 130 && browser picture ~/p.png && [ -s ~/p.png ] && browser where | tail -1", "moo", 90)
+    works("the browser: a website", "browser open https://example.com/ && browser where", "Example Domain", 90)
+    works("a Python package of its own, found by its name", "python3 -m pip install -q cowsay 2>&1 | tail -2; cowsay -t moo", "| moo |", 180)
+    works("a program of its own, without an administrator (micromamba)",
+          "mkdir -p ~/bin && curl -sLm120 https://micro.mamba.pm/api/micromamba/$([ $(uname -m) = arm64 ] && echo osx-arm64 || echo osx-64)/latest | tar -xj -C ~ bin/micromamba"
+          " && micromamba create -yq -n own -c conda-forge jq 2>&1 | tail -3; micromamba run -n own jq -n '6*7'", "42", 400)
+    settings_file = support() / "settings.json"
+    settings_file.unlink(missing_ok=True)
+    works("no limit of time or size, as long as the owner sets none", "ulimit -t; ulimit -f", "unlimited\nunlimited")
+    settings_file.write_text('{"limit_ai_time": true, "limit_ai_files": true}')
+    works("the owner's limits, when they are switched on", "ulimit -t; ulimit -f; mkfile 1100m ~/big; stat -f %z ~/big", lambda t: "300\n1048576" in t and "1153433600" not in t)
+    wall("lift the owner's limits", "ulimit -t unlimited 2>/dev/null && echo GOT IN; ulimit -f unlimited 2>/dev/null && echo GOT IN; rm -f ~/big")
+    settings_file.unlink()
     works("git", "git --version", "git version")
-    works("a list of its own programs", "ps -o pid,command | head -3", "PID")
+    works("a list of its own programs", "sleep 77 & ps -o command= | grep -xc 'sleep 77'; ps -o pid=,command= -p $! ", lambda t: t.startswith("1\n") and "sleep 77" in t)
+    works("find and end a program of its own", "sleep 78 & sleep 0.3; pgrep -f 'sleep 78' | wc -l; pkill -f 'sleep 78'; sleep 0.3; pgrep -f 'sleep 78' || echo gone", "gone")
 
     print("== After it")
     shell.run("nohup sleep 300 >/dev/null 2>&1 & (setsid sleep 300 >/dev/null 2>&1 &) ; echo", 10)

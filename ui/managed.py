@@ -7,6 +7,7 @@ from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from harness import approval_session, place, startguard
+from harness.config import WITH_COMPUTER
 from harness.life_folder import LifeLock
 from harness.machine_settings import MachineSettingsError
 from harness.owner_checkpoints import _storage
@@ -107,6 +108,7 @@ class _Managed:
         _storage(recovery)
 
         vm = server.life.s.world == "vm"
+        computer = server.life.s.world in WITH_COMPUTER
         machine = self.application.machine if vm else None
 
         def owner(request):
@@ -121,7 +123,7 @@ class _Managed:
                 recovery,
                 owner,
                 backend=self.backend,
-                branch_directory=None if vm or folder.parent == branches else branches,
+                branch_directory=None if computer or folder.parent == branches else branches,
                 snapshot=checkpoints_of(machine, folder, self.backend) if vm else None,
                 profiles=self._profiles if self.application else None,
             )

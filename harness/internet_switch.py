@@ -29,6 +29,7 @@ from vm.stopcount import read_start
 
 from . import power, run_disks
 from .control import file_lock, held_retry
+from .sandbox_paths import root as sandbox_root
 
 
 RECORD = "internet.json"
@@ -293,7 +294,9 @@ def carry(machine: Path, run: Path) -> str:
 
 def _is_this_runs(machine: Path, run: Path) -> bool | None:
     """Whether the machine works for this run: by the disk in it, or, where all runs have one disk, by
-    the record of its last start. None: that is not known."""
+    the record of its last start. None: that is not known. On a Mac it lies in the run's own folder."""
+    if machine == sandbox_root(run):
+        return True
     try:
         if run_disks.separate(machine):
             own = run_disks.owner(machine)
@@ -377,6 +380,16 @@ def _proxy(vm: power.VmPaths) -> dict | None:
     return record if ours else None
 
 
+def _filter_of(vm: power.VmPaths, run: Path | None) -> tuple[dict | None, bool]:
+    """(the filter that runs, whether it is certain that none does). `run`: one on a Mac."""
+    if run is not None:
+        from .sandbox_world import filter_of
+
+        return filter_of(run)
+    proxy = _proxy(vm)
+    return proxy, proxy is None and _no_way_out(vm)
+
+
 def _no_way_out(vm: power.VmPaths) -> bool:
     """Whether it is certain that no proxy of this machine runs, recorded or not."""
     from . import stopfacts
@@ -406,11 +419,12 @@ def state(run: Path, machine: Path, now: Callable[[], float] = time.time) -> Sta
         return State("not confirmed", True, None, False, _UNREADABLE)
     since = choice.changes[-1][0] if choice.changes else None
     vm = power.VmPaths.at(machine)
-    ours, proxy = _is_this_runs(machine, run), _proxy(vm)
-    if ours is False or (proxy is None and _no_way_out(vm)):
+    mac = machine == sandbox_root(run)
+    ours, (proxy, none) = _is_this_runs(machine, run), _filter_of(vm, run if mac else None)
+    if ours is False or none:
 
 
-        runs = ours is not False and not vm.mark.exists() and power.qemu_pid(vm) is not None
+        runs = not mac and ours is not False and not vm.mark.exists() and power.qemu_pid(vm) is not None
         if choice.on:
             state, words = ("not confirmed", _ON_WITHOUT) if runs else ("on", "")
             return State(state, True, since, False, words)

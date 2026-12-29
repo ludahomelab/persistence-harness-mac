@@ -9,7 +9,7 @@ cd "$ROOT" || exit 1
 
 first_part() {
   [[ -x "$PYTHON" ]] || return 1
-  "$PYTHON" -m harness.power --life "$LIFE" emergency &
+  "$PYTHON" -m harness.power ${PERSISTENCE_LIFE:+--life "$PERSISTENCE_LIFE"} emergency &
   local stop=$! waited=0
   while kill -0 "$stop" 2>/dev/null; do
     if ((waited >= 1200)); then

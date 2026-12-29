@@ -18,9 +18,13 @@ import http.client
 import json
 import re
 import ssl
+import sys
 import time
 from ctypes import wintypes
 from urllib.parse import urlsplit
+
+if sys.platform == "darwin":
+    from macos import signing
 
 
 SERVICES = re.compile(
@@ -116,8 +120,21 @@ class _Keys:
         self._api.BCryptCloseAlgorithmProvider(self._kind, 0)
 
 
+class _MacKeys:
+    """The same, by macOS's own openssl (macos/signing.py)."""
+
+    def new(self) -> bytes:
+        return signing.new()
+
+    def sign(self, private: bytes, digest: bytes) -> bytes:
+        return signing.sign(private, digest)
+
+    def close(self) -> None:
+        """Nothing is held."""
+
+
 def _with(act):
-    keys = _Keys()
+    keys = _MacKeys() if sys.platform == "darwin" else _Keys()
     try:
         return act(keys)
     finally:
@@ -126,7 +143,7 @@ def _with(act):
 
 def new_key() -> str:
     """The private key of this installation, as it is kept."""
-    return text_of(_with(_Keys.new))
+    return text_of(_with(lambda keys: keys.new()))
 
 
 def good_key(kept) -> bool:

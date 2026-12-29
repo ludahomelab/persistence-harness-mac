@@ -40,6 +40,9 @@ from typing import NamedTuple
 
 from . import system
 
+if sys.platform == "darwin":
+    from macos import tailscale
+
 ENTRY_PORT = 47630
 PORTS = (443, 8443)
 SIGNER = "Tailscale Inc."
@@ -113,12 +116,16 @@ class Said(NamedTuple):
 def installed() -> Path | None:
     """Tailscale's program at its one place. The folder comes from the machine's registry: what a
     program of the user can change does not decide what is run."""
+    if sys.platform == "darwin":
+        return tailscale.installed()
     folder = system.read_value(r"SOFTWARE\Microsoft\Windows\CurrentVersion", "ProgramFilesDir")
     program = Path(folder or r"C:\Program Files") / "Tailscale" / "tailscale.exe"
     return program if program.is_file() else None
 
 
 def genuine(program: Path) -> bool:
+    if sys.platform == "darwin":
+        return tailscale.genuine(program)
     signed = system.signature(program)
     return signed.ok and signed.signer == SIGNER
 
@@ -213,7 +220,8 @@ class _Tool:
                 stdin=subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
-                cwd=system.SYSTEM32,
+                cwd="/" if sys.platform == "darwin" else system.SYSTEM32,
+                env=tailscale.environment() if sys.platform == "darwin" else None,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except OSError:
@@ -244,6 +252,8 @@ class _Tool:
 
     def shown(self, *args: str) -> str:
         """The same command as the user would type it, for a window with administrator rights."""
+        if sys.platform == "darwin":
+            return tailscale.line(*args)
         return " ".join([f'& "{self.program()}"', *args])
 
 

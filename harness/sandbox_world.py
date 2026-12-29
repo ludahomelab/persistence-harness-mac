@@ -13,6 +13,7 @@ at its time limit, when it is called off, and also when the harness is gone, how
 from __future__ import annotations
 
 import atexit
+import base64
 import fcntl
 import grp
 import json
@@ -29,22 +30,31 @@ import threading
 import time
 from contextlib import suppress
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .sandbox_files import SandboxFiles, folder, plain_file
 from .sandbox_paths import (
+    browser,
     PROXY_PORT,
     SUPPORT_VARIABLE,
     USER,
     filter_logs,
     guest_home,
-    internet_file,
     owners,
     root,
     screen_file,
     small_programs,
+    support,
     workspace,
 )
-from .world.desktop import DesktopError, DesktopUnavailable
+from .world.desktop import (
+    DesktopError,
+    DesktopUnavailable,
+    _check_button,
+    _check_point,
+    _check_scroll,
+    keys_for_combo,
+)
 from .world.shell import (
     COMMAND_LINE_MAX,
     KILL_AFTER,
@@ -85,11 +95,7 @@ PORT_FILE = "proxy-port.json"  # (vm/egress_proxy.py writes it once it listens)
 FILTER_SECONDS, FILTER_AGAIN = 60.0, 20.0
 MOST_PICTURE = 20_000_000
 
-BROWSER_CANDIDATES = (
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-)
+SCREEN = (1280, 800)  # (as macos/small/browser opens it)
 
 # Runs one command for the harness, as the sandbox user. Arguments: TOKEN SECONDS LOGIN COMMAND, and
 # for the relay ENDS PATH CAP MAX WAIT PROGRAM (world/shell.py RELAY). It says TOKEN first, on the
@@ -124,6 +130,25 @@ exit $c;
 """.replace("PERL", f'"{PERL}"')
 _SAID = re.compile(r"([ctg]) ([0-9]{1,3})\n")
 
+# What the owner can switch on in the program's Settings (app/own.py), off unless it was. Each holds for
+# every single program that the AI starts, and it cannot lift one itself.
+LIMITS = {
+    "limit_ai_time": "ulimit -t 300",  # (seconds of processor time)
+    "limit_ai_files": "ulimit -f 1048576",  # (bash counts in blocks of 1024 bytes: 1 GB)
+}
+
+
+def limits() -> str:
+    """Set before each command. A file of settings that cannot be read counts as both on."""
+    try:
+        said = json.loads((support() / "settings.json").read_text("utf-8"))
+        wanted = [LIMITS[name] for name in LIMITS if said.get(name, False) is not False]
+    except FileNotFoundError:
+        wanted = []
+    except (OSError, ValueError, AttributeError):
+        wanted = list(LIMITS.values())
+    return "".join(f"{one}; " for one in ("ulimit -n 4096", *wanted))
+
 
 _HELPERS = tuple(
     f"/usr/{path}"
@@ -135,7 +160,8 @@ _HELPERS = tuple(
 def sandbox_world(settings) -> World:
     """Nothing is started here. The first command opens the box."""
     life = Path(settings.data_dir).parent
-    shell = SandboxShell(Box.of(life, Path(settings.world_dir), settings.shown_timezone))
+    shell = SandboxShell(Box.of(life, Path(settings.world_dir), settings.shown_timezone,
+                                getattr(settings, "server_url", "")))
     fetcher = CurlFetcher(shell, proxy=f"http://127.0.0.1:{PROXY_PORT}")
     search = WebSearch.of(fetcher, tuple(getattr(settings, "search_sites", ())))
     return World(shell, fetcher, search, SandboxDesktop(life, shell), SandboxFiles(settings.world_dir))
@@ -268,54 +294,43 @@ def check_way_out() -> tuple[bool, str]:
     return True, "cut: no proxy of the AI's internet runs"
 
 
-def carry_switch(life: Path) -> bool:
-    """The run's own choice of the switch "Internet", written where the proxy reads it. A choice
-    that cannot be read counts as off."""
+def carry_switch(life: Path) -> None:
+    """The run's own choice of the switch "Internet", written where the filter reads it. One that
+    cannot be read counts as off."""
     from . import internet_switch
 
     try:
-        choice = internet_switch.wanted(life)
-        said = {"on": choice.on, "id": choice.id, "run": ""}
-    except ValueError:
-        said = {"on": False, "id": "0" * 32, "run": ""}
-    path = internet_file(life)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    new = path.with_suffix(".new")
-    new.write_text(json.dumps(said), encoding="utf-8")
-    os.replace(new, path)
-    return said["on"]
+        internet_switch.carry(root(life), life)
+    except internet_switch.SwitchError as error:
+        raise MachineUnreachable(str(error)) from None
 
 
-def filter_answer(life: Path) -> tuple[bool | None, tuple[bool, str] | None]:
-    """(whether this run's filter works, None: not known; what it says it does: on, and the number of
-    the switching it follows)."""
-    from vm.egress_proxy import SWITCH_ANSWER
-
+def filter_of(life: Path) -> tuple[dict | None, bool]:
+    """(the record of this run's filter while it works, whether it is certain that none does). For
+    internet_switch.py."""
     try:
-        running, folder = dict(_proxies()), filter_logs(life)
+        running = dict(_proxies())
     except OSError:
-        return None, None
+        return None, False
     try:
-        port = json.loads((folder / PORT_FILE).read_text(encoding="ascii"))
-        if running.get(port["pid"]) != port["created"]:
-            return False, None
-        said = json.loads((folder / SWITCH_ANSWER).read_text(encoding="ascii"))
-        same = (said["pid"], said["created"]) == (port["pid"], port["created"])
-        return True, (said["on"], said["id"]) if same else None
-    except FileNotFoundError:
-        return (True, None) if (folder / PORT_FILE).exists() else (False, None)
+        said = json.loads((filter_logs(life) / PORT_FILE).read_text(encoding="ascii"))
+        if running.get(said["pid"]) == said["created"]:
+            return said, False
     except (OSError, ValueError, KeyError, TypeError):
-        return None, None
+        pass
+    return None, not running
 
 
-def filter_command(life: Path, harness: int, zone: str) -> list[str]:
+def filter_command(life: Path, harness: int, zone: str, model_url: str = "") -> list[str]:
     """How the web filter is started: with nothing of the harness in reach (-I), and until the
-    harness that it serves has ended, however it ended."""
+    harness that it serves has ended, however it ended. `model_url`: the AI's commands may not go
+    to the server of their own model, also when that is a public address."""
     import certifi
 
     program = Path(__file__).resolve().parents[1] / "vm" / "egress_proxy.py"
     return [sys.executable, "-I", str(program), "--port", str(PROXY_PORT), "--log-dir", str(filter_logs(life)),
-            "--qemu-pid", str(harness), "--cafile", certifi.where(), "--shown-timezone", zone]  # fmt: skip
+            "--qemu-pid", str(harness), "--cafile", certifi.where(), "--shown-timezone", zone,
+            *(("--model-host", host) if (host := urlsplit(model_url).hostname) else ())]  # fmt: skip
 
 
 def _filter_env() -> dict:
@@ -343,23 +358,49 @@ def _port_taken() -> bool:
     return False
 
 
+def clear_out(folder: Path) -> str:
+    """Before a run's folder is deleted: what its AI made there goes, by the AI's own account. The AI can
+    take the owner's rights away from its own files, and then the owner could not delete them. What
+    kept it from being done, or nothing. `folder` may have been renamed since the run was used."""
+    folder = Path(folder)
+    places = [path for path in (workspace(folder), folder / "world") if path.is_dir()]
+    if not places or account_problem():
+        return ""
+    way = " ".join(f"(literal {_text(p)})" for p in sorted({str(q) for p in places for q in Path(p).parents}))
+    mine = " ".join(f"(subpath {_text(os.path.realpath(p))})" for p in places)
+    profile = (
+        "(version 1)(deny default)(allow process-exec process-fork process-info* sysctl-read file-map-executable)"
+        "(allow file-read-metadata)"
+        '(allow file-read* (subpath "/usr") (subpath "/bin") (subpath "/System") (literal "/") (literal "/dev/null"))'
+        f"(allow file-read* {way})(allow file-read* file-write* {mine})"
+    )
+    done = 0
+    for path in places:
+        for words in (["/bin/chmod", "-RN"], ["/bin/chmod", "-R", "u+rwX"], ["/bin/rm", "-rf"]):
+            theirs = ["/usr/bin/find", "-x", str(path), "-mindepth", "1", "-maxdepth", "1", "-user", USER,
+                      "-exec", *words, "{}", "+"]  # fmt: skip
+            done = _as_user([SANDBOX_EXEC, "-p", profile, *theirs], 600)
+    return "" if done == 0 else "What its AI made could not be deleted by the AI's own account."
+
+
 class Box:
     """The sandbox user, for one run: who may use it now, its folders and its way out."""
 
     _all: dict[Path, Box] = {}
     _guard = threading.RLock()
 
-    def __init__(self, life: Path, world_dir: Path, zone: str = "local"):
+    def __init__(self, life: Path, world_dir: Path, zone: str = "local", model_url: str = ""):
         self.life, self.world_dir, self.zone = Path(life), Path(world_dir), zone
+        self.model_url = model_url
         self.lock = None
         self.proxy: subprocess.Popen | None = None
         self.again = 0.0
         self.profile = ""
 
     @classmethod
-    def of(cls, life: Path, world_dir: Path, zone: str = "local") -> Box:
+    def of(cls, life: Path, world_dir: Path, zone: str = "local", model_url: str = "") -> Box:
         with cls._guard:
-            return cls._all.setdefault(Path(life), cls(life, world_dir, zone))
+            return cls._all.setdefault(Path(life), cls(life, world_dir, zone, model_url))
 
     def open(self) -> None:
         """MachineUnreachable, with the reason, when the model's commands cannot run now."""
@@ -410,7 +451,7 @@ class Box:
         port.unlink(missing_ok=True)
         with open(folder / "filter.log", "ab") as log:
             proxy = subprocess.Popen(
-                filter_command(self.life, os.getpid(), self.zone), env=_filter_env(),
+                filter_command(self.life, os.getpid(), self.zone, self.model_url), env=_filter_env(),
                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
             )  # fmt: skip
         end = time.monotonic() + FILTER_SECONDS
@@ -464,6 +505,14 @@ POSIX::setsid();exec {$ARGV[0]} @ARGV if @ARGV;exit 127;
 }
 
 
+def _small() -> dict[str, str]:
+    """Also ps, pgrep, pkill and the browser. They are run by the Python that was installed with the
+    harness, which the AI may use too."""
+    home, head = Path(__file__).resolve().parents[1] / "macos" / "small", f"#!{os.path.realpath(sys.executable)} -I\n"
+    text = {name: head + (home / name).read_text("utf-8") for name in ("ps", "browser")}
+    return _SMALL | text | dict.fromkeys(("pgrep", "pkill"), text["ps"])
+
+
 def prepare_folders(life: Path, world_dir: Path) -> None:
     """The model's folders, open to its account and to the owner's, and nothing else of the run open
     to it. What either of the two makes there later gets the same rights from its folder. The model
@@ -484,7 +533,7 @@ def prepare_folders(life: Path, world_dir: Path) -> None:
     small = small_programs(life)
     small.mkdir(mode=0o700, exist_ok=True)
     _allow(small, f"user:{USER} allow {_LOOK}")
-    for name, text in _SMALL.items():
+    for name, text in _small().items():
         if not (small / name).is_file() or (small / name).read_text() != text:
             (small / name).write_text(text)
         (small / name).chmod(0o755)
@@ -555,6 +604,7 @@ def profile_text(life: Path, world_dir: Path) -> str:
 (allow file-read* {reads} {ones})
 (allow file-read* {" ".join(f"(literal {_text(p)})" for p in way)})
 (allow file-read* (subpath {_text(os.path.realpath(small_programs(life)))}))
+(allow file-read* (subpath {_text(os.path.realpath(browser()))}))
 (allow file-read* file-write* {mine})
 (allow file-read* file-write* file-ioctl
     (regex #"^/dev/ttys[0-9]+$") (literal "/dev/ptmx") (literal "/dev/tty"))
@@ -610,7 +660,7 @@ class SandboxShell:
             SUDO, "-n", "-u", USER, "--", SANDBOX_EXEC, "-p", self.box.profile,
             "/usr/bin/env", "-i", *(f"{k}={v}" for k, v in clean_env(self.box.life).items()),
             PERL, "-e", _KEEPER, token, str(max(1, math.ceil(timeout))), "1" if login else "",
-            f'PATH="{small_programs(self.box.life)}:$PATH"; {self.guest_paths(command)}', *kept,
+            f'{limits()}PATH="{small_programs(self.box.life)}:$PATH"; {self.guest_paths(command)}', *kept,
         ]  # fmt: skip
         trailer = ends.encode() if ends else None
         greeting = f"{token}\n".encode()
@@ -700,32 +750,28 @@ class SandboxShell:
 
 
 class SandboxDesktop:
-    """A browser the model drives. There is no full macOS desktop and no window manager."""
+    """The browser that the model works with the pointer and the keyboard. There is no other window: macOS
+    gives a screen only to the account that is signed in. macos/small/browser says how it is done."""
 
     def __init__(self, life: Path, shell: SandboxShell):
         self.life = Path(life)
         self.shell = shell
-        self.url = "about:blank"
+
+    def _do(self, *words: object, seconds: float = 100) -> None:
+        done = self.shell.run(" ".join(["browser", *(_quote(str(word)) for word in words)]), seconds, login=False)
+        if done.exit_code != 0:
+            raise DesktopError(done.output.strip()[-300:] or "the browser did not answer")
 
     def screenshot(self) -> bytes:
-        browser = next((b for b in BROWSER_CANDIDATES if os.path.isfile(b)), "")
-        if not browser:
-            raise DesktopError("no browser is installed on this machine")
         name = f"screen-{secrets.token_hex(6)}.png"
-        command = (
-            f"{_quote(browser)} --headless=new --disable-gpu --no-first-run --no-sandbox "
-            f"--user-data-dir=/home/sandbox/.browser --window-size=1280,800 "
-            f"--proxy-server=http://127.0.0.1:{PROXY_PORT} "
-            f"--screenshot=/tmp/{name} {_quote(self.url)}"
-        )
-        result = self.shell.run(command, 40, login=False)
+        self._do("picture", f"{workspace(self.life) / 'tmp' / name}")
         try:
             with plain_file(workspace(self.life), ("tmp", name)) as file:
                 data = file.read(MOST_PICTURE + 1)
             with suppress(OSError), folder(workspace(self.life), ("tmp",)) as here:
                 os.unlink(name, dir_fd=here)
         except OSError:
-            raise DesktopUnavailable(result.output.strip() or "the browser made no picture") from None
+            raise DesktopUnavailable("the browser made no picture") from None
         if data[:8] != b"\x89PNG\r\n\x1a\n" or len(data) > MOST_PICTURE:
             raise DesktopUnavailable("the browser picture was not a PNG")
         shown = screen_file(self.life)
@@ -735,34 +781,45 @@ class SandboxDesktop:
         return data
 
     def size(self) -> tuple[int, int]:
-        return 1280, 800
+        return SCREEN
+
+    def move(self, x: int, y: int) -> None:
+        _check_point(x, y, SCREEN)
+        self._do("move", x, y)
+
+    def click(self, x: int, y: int, button: str = "left", double: bool = False) -> None:
+        _check_button(button)
+        _check_point(x, y, SCREEN)
+        self._do("click", x, y, button, 2 if double else 1)
+
+    def scroll(self, x: int, y: int, amount: int) -> None:
+        _check_scroll(amount)
+        _check_point(x, y, SCREEN)
+        self._do("scroll", x, y, amount)
 
     def type_text(self, text: str) -> None:
-        if not text.startswith(("http://", "https://")):
-            raise DesktopError(_ONLY_PAGES)
-        self.url = text.split()[0]
+        self._do("type64", base64.b64encode(text.encode("utf-8")).decode("ascii"))
 
-    def _none(self, *_, **__) -> None:
-        raise DesktopError(_ONLY_PAGES)
-
-    move = click = key = scroll = _none
-
-
-_ONLY_PAGES = (
-    "this machine has no desktop, only a browser that shows one page at a time: type a whole "
-    "address, then take a screenshot. Nothing was done"
-)
+    def key(self, combo: str) -> None:
+        self._do("key", ",".join(keys_for_combo(combo)))
 
 
 def clean_env(life: Path) -> dict:
-    proxy = f"http://127.0.0.1:{PROXY_PORT}"
+    """What the AI's commands find around them. What it installs for itself is found first: programs in
+    ~/bin and ~/.local/bin, and those of Python packages (pip puts them there, without --user too)."""
+    proxy, home = f"http://127.0.0.1:{PROXY_PORT}", guest_home(life)
     return {
-        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-        "HOME": str(guest_home(life)),
+        # (the harness's own kind of Python before any other: its packages are found and may be added to)
+        "PATH": f"{home}/bin:{home}/.local/bin:{os.path.dirname(os.path.realpath(sys.executable))}"
+        ":/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+        "HOME": str(home),
+        "PYTHONUSERBASE": f"{home}/.local",
+        "MAMBA_ROOT_PREFIX": f"{home}/.mamba",
         "USER": USER,
         "LOGNAME": USER,
         "SHELL": "/bin/bash",
         "TMPDIR": str(workspace(life) / "tmp"),
+        "BROWSER_FOLDER": os.path.realpath(browser()),
         "LANG": "en_US.UTF-8",
         "LC_CTYPE": "UTF-8",
         "BASH_SILENCE_DEPRECATION_WARNING": "1",

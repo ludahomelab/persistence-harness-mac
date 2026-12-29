@@ -54,6 +54,7 @@ CPU_MOE_LAYERS_WITH_CACHE = 40
 
 
 WORLDS = ("none", "vm") if sys.platform == "win32" else ("none", "vm", "sandbox")
+WITH_COMPUTER = ("vm", "sandbox")  # the worlds in which a run has a computer of its own
 
 CARRY = ("thinking", "none", "exchanges")
 

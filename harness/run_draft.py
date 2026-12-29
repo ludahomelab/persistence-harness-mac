@@ -7,6 +7,7 @@ that run from then on, and the draft is only what it was made of."""
 import hashlib
 import json
 import re
+import sys
 import secrets
 import sqlite3
 from collections.abc import Callable
@@ -51,6 +52,10 @@ COMMUNICATION = {
 
 CONTEXTS_UNSAID = "contexts_unsaid"
 PORTABLE_COMMUNICATION = tuple(COMMUNICATION)
+if sys.platform == "darwin":
+    # After the first message the AI finds a program for its messages on its machine (post.py). It is
+    # made for that machine's Linux, so on a Mac an AI knows of messages from the start, or never.
+    PORTABLE_COMMUNICATION = tuple(key for key in COMMUNICATION if key != "first_message")
 _SCHEMA = 6
 _DEFAULTS = RunOptions()
 _NO_POLICY = ToolPolicy()
@@ -152,7 +157,7 @@ class DraftValues:
 
 def usual_communication(machine: bool) -> str:
     """What a new run gets when nobody chose."""
-    return "first_message" if machine else "start"
+    return "first_message" if machine and "first_message" in PORTABLE_COMMUNICATION else "start"
 
 
 def _check_id(draft_id: str) -> None:

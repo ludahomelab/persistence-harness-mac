@@ -18,6 +18,7 @@ import math
 import os
 import re
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -117,6 +118,10 @@ def big_folder(here: place.Place) -> Path | None:
 def lacking(data: Path, here: place.Place, parts: dict) -> list[str]:
     """What is missing of all that was installed, in plain words. A quick look at whether the files
     are there; empty when nothing has to be repaired."""
+    if sys.platform == "darwin":
+        from macos import app_side
+
+        return app_side.lacking()
     found = [f"{file.name}, for a model" for file in first_run.needed(data) if not file.is_file()]
     if here.embedding is not None:
         home = here.embedding / EMBEDDING_FOLDER / "snapshots" / parts["embed"]["version"]

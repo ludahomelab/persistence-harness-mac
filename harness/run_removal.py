@@ -79,13 +79,24 @@ def _link(info: os.stat_result) -> bool:
 
 
 def _delete(folder: Path) -> None:
-    def writable(again, path, _error):
+    def writable(again, path, error):
+        if os.name != "nt":  # (elsewhere it would follow a link, and lead out of the folder)
+            raise error
         Path(path).chmod(stat.S_IWRITE)
         again(path)
 
     if os.path.lexists(folder):
         direct(folder)
         shutil.rmtree(folder, onexc=writable)
+
+
+def _empty(folder: Path) -> None:
+    """On a Mac the AI's computer lies in the run's own folder, and its files are its account's."""
+    if (folder / "sandbox").is_dir():
+        from .sandbox_world import clear_out
+
+        if why := clear_out(folder):
+            raise RemovalError(why)
 
 
 class Removal:
@@ -181,6 +192,7 @@ class Removal:
         if os.path.lexists(aside) and (disk := self._disk(aside)):
             vm, key = disk
             run_disks.remove(vm, one.folder, key)
+        _empty(aside)
         _delete(aside)
         recovery = self._recovery(one)
         put = recovery.with_name(ASIDE + one.run.run_id)

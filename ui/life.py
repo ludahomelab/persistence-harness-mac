@@ -47,7 +47,7 @@ from harness import archive as A
 from harness import stats as harness_stats
 from harness import stop_records as SR
 from harness.carry import _NOT_POSTED
-from harness.config import Settings, as_lived
+from harness.config import WITH_COMPUTER, Settings, as_lived
 from harness.contacts import MAIL_ALERT_BEGINS, WEBMAIL_NOTICE_BEGINS
 from harness.control import ALERT_FILE, EMERGENCY_FILE, GENTLE_STOP_SECONDS, Control
 from harness.details import contexts, diagnostics, exports, timeline
@@ -675,7 +675,7 @@ class Life:
             "data": str(s.data_dir),
             "live": self.mode.live,
             "mode": self.mode.label,
-            "world": s.world,
+            "world": "vm" if s.world == "sandbox" else s.world,  # (for the page: it has a computer)
             "owner": s.owner_label,
             "model": s.model,
 
@@ -2397,6 +2397,8 @@ class Life:
         return [harmless(x) for x in _tail_lines(self.s.host_log_path, TAIL_BYTES)[-lines:]]
 
     def egress_dir(self) -> Path:
+        if self.s.world == "sandbox":
+            return contacts.egress_dir(self.s)
         return Path(self.s.vm_qmp_address).parent.parent / "logs" / "egress"
 
     def egress(self, host: str = "", limit: int = 300, *, paged=False, before="") -> dict:
@@ -2404,7 +2406,7 @@ class Life:
         paged search can continue into earlier days without scanning every file on each
         keypress."""
         page = {"records": [], "note": "", "folder": "", "before": None}
-        if not self.mode.live or self.s.world != "vm":
+        if not self.mode.live or self.s.world not in WITH_COMPUTER:
             return page
         folder = self.egress_dir()
         page["folder"] = str(folder)
